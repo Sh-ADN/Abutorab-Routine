@@ -32,7 +32,7 @@ data class RoutineEntry(
 )
 
 interface RoutineApi {
-    @GET("macros/s/AKfycbzGUBlzXFJ_OS8cDTKOvEl4-7B1TMFYvF-n_RySMP61SnUOSTcmnWll5L6-fvNrabdmKw/exec?action=getFullDatabase")
+    @GET(ApiConfig.DATABASE_PATH)
     suspend fun getRoutine(): DatabaseResponse
 }
 
@@ -60,33 +60,6 @@ object RetrofitClient {
 class RoutineRepository(private val context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("routine_cache", Context.MODE_PRIVATE)
 
-    // Shared parsing function for day-range logic
-    fun parseDayRanges(rangeStr: String): List<Int> {
-        val days = mutableListOf<Int>()
-        val cleanStr = rangeStr.replace("(", "").replace(")", "").replace(" ", "")
-        if (cleanStr.isEmpty()) return emptyList()
-
-        val parts = cleanStr.split(",")
-        for (part in parts) {
-            if (part.contains("-")) {
-                val bounds = part.split("-")
-                if (bounds.size == 2) {
-                    val start = bounds[0].toIntOrNull() ?: continue
-                    val end = bounds[1].toIntOrNull() ?: continue
-                    for (i in start..end) {
-                        days.add(i)
-                    }
-                }
-            } else {
-                val day = part.toIntOrNull()
-                if (day != null) {
-                    days.add(day)
-                }
-            }
-        }
-        return days.distinct().sorted()
-    }
-
     val allClasses: List<String> = listOf(
         "VI-A", "VI-B", "VII-A", "VII-B", 
         "VIII-A", "VIII-B", "IX-A", "IX-B", 
@@ -97,52 +70,17 @@ class RoutineRepository(private val context: Context) {
     var allTeachers: List<String> = emptyList()
         private set
 
-    fun parseCell(cell: String, period: Int, teacher: String): List<RoutineEntry> {
-        val results = mutableListOf<RoutineEntry>()
-        val parts = cell.split(Regex(",\\s*\\n| / "))
-        var lastSubject = ""
-        for (p in parts) {
-            var str = p.trim()
-            if (str.isEmpty() || str == "-") continue
-            
-            var daysRange = "2-6"
-            if (str.endsWith(")")) {
-                val startIdx = str.lastIndexOf("(")
-                if (startIdx != -1) {
-                    daysRange = str.substring(startIdx + 1, str.length - 1)
-                    str = str.substring(0, startIdx).trim()
-                }
-            }
-            
-            // Extract class name
-            val validClasses = listOf("VI-A", "VI-B", "VII-A", "VII-B", "VIII-A", "VIII-B", "IX-A", "IX-B", "X-A", "X-B", "VI", "VII", "VIII", "IX", "X")
-            var className = ""
-            for (c in validClasses) {
-                if (str.endsWith(" $c") || str == c) {
-                    className = c
-                    str = str.substring(0, str.length - c.length).trim()
-                    break
-                }
-            }
-            if (className.isEmpty()) continue
-            
-            var subject = str
-            if (subject.isNotEmpty()) {
-                lastSubject = subject
-            } else {
-                subject = lastSubject
-            }
-            
-            val days = parseDayRanges(daysRange)
-            for (day in days) {
-                results.add(RoutineEntry(day, className, period, subject, teacher))
-            }
-        }
-        return results
-    }
+    @Volatile
+    var lastFetchError: String? = null
+        private set
 
-    private fun processResponse(response: DatabaseResponse): List<RoutineEntry> {
+    private val _parseProblems = mutableListOf<ParseProblem>()
+    val parseProblems: List<ParseProblem>
+        get() = synchronized(_parseProblems) { _parseProblems.toList() }
+
+    private fun parseResponse(response: DatabaseResponse): ParseResult {
         val parsedEntries = mutableListOf<RoutineEntry>()
+        val problems = mutableListOf<ParseProblem>()
         for (tIndex in response.teachers.indices) {
             val teacher = response.teachers[tIndex]
             val gridRow = response.masterGrid.getOrNull(tIndex) ?: continue
@@ -152,29 +90,95 @@ class RoutineRepository(private val context: Context) {
                 val period = if (colIndex < 4) colIndex + 1 else colIndex
                 val cellStr = gridRow[colIndex]
                 
-                parsedEntries.addAll(parseCell(cellStr, period, teacher))
+                val cellResult = parseCell(cellStr, period, teacher)
+                parsedEntries.addAll(cellResult.entries)
+                problems.addAll(cellResult.problems)
             }
         }
-        return parsedEntries
+        return ParseResult(parsedEntries, problems)
     }
 
-    suspend fun fetchFreshData(): List<RoutineEntry>? = withContext(Dispatchers.IO) {
-        try {
-            val response = RetrofitClient.api.getRoutine()
-            val parsedEntries = processResponse(response)
-            
-            allTeachers = response.teachers
-            try {
-                val adapter = RetrofitClient.moshi.adapter(DatabaseResponse::class.java)
-                val json = adapter.toJson(response)
-                prefs.edit().putString("cached_response", json).apply()
-            } catch (e: Exception) {
-                Log.e("RoutineRepository", "Failed to save cache", e)
-            }
-            parsedEntries
+    private fun processResponse(response: DatabaseResponse): List<RoutineEntry> {
+        val result = parseResponse(response)
+        synchronized(_parseProblems) {
+            _parseProblems.clear()
+            _parseProblems.addAll(result.problems)
+        }
+        for (problem in result.problems) {
+            Log.w(
+                TAG,
+                "Parse problem [${problem.teacher}, P${problem.period}] '${problem.originalText}': ${problem.reason}"
+            )
+        }
+        return result.entries
+    }
+
+    private fun getCachedEntryCount(): Int? {
+        val cacheJson = prefs.getString("cached_response", null) ?: return null
+        return try {
+            val adapter = RetrofitClient.moshi.adapter(DatabaseResponse::class.java)
+            val cachedResponse = adapter.fromJson(cacheJson) ?: return null
+            parseResponse(cachedResponse).entries.size
         } catch (e: Exception) {
+            Log.w(TAG, "Failed to parse existing cache for validation", e)
             null
         }
+    }
+
+    private fun validateResponse(response: DatabaseResponse, parsedEntries: List<RoutineEntry>): String? {
+        if (response.teachers.isEmpty()) {
+            return "Validation failed: teachers list is empty"
+        }
+        if (response.masterGrid.size < response.teachers.size) {
+            return "Validation failed: masterGrid rows (${response.masterGrid.size}) < teachers (${response.teachers.size})"
+        }
+        if (response.masterGrid.any { it.size < 8 }) {
+            return "Validation failed: masterGrid row has fewer than 8 cells"
+        }
+        if (parsedEntries.isEmpty()) {
+            return "Validation failed: parsed entry list is empty"
+        }
+        val oldCount = getCachedEntryCount()
+        if (oldCount != null && oldCount > 0 && parsedEntries.size * 2 < oldCount) {
+            return "Validation failed: new entry count (${parsedEntries.size}) is less than 50% of cached count ($oldCount)"
+        }
+        return null
+    }
+
+    private suspend fun fetchValidateAndStore(): Result<List<RoutineEntry>> {
+        return try {
+            val response = RetrofitClient.api.getRoutine()
+            val parsedEntries = processResponse(response)
+
+            val validationError = validateResponse(response, parsedEntries)
+            if (validationError != null) {
+                throw IllegalStateException(validationError)
+            }
+
+            val adapter = RetrofitClient.moshi.adapter(DatabaseResponse::class.java)
+            val json = adapter.toJson(response)
+            prefs.edit()
+                .putString("cached_response", json)
+                .putLong("last_success_millis", System.currentTimeMillis())
+                .apply()
+
+            allTeachers = response.teachers
+            lastFetchError = null
+            Result.success(parsedEntries)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val reason = e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
+            lastFetchError = reason
+            Log.w(TAG, reason, e)
+            Result.failure(e)
+        }
+    }
+
+    fun lastSuccessMillis(): Long = prefs.getLong("last_success_millis", 0L)
+
+    suspend fun fetchFreshData(): List<RoutineEntry>? = withContext(Dispatchers.IO) {
+        fetchValidateAndStore().getOrNull()
     }
 
     fun getRoutine(): Flow<List<RoutineEntry>> = flow {
@@ -185,34 +189,28 @@ class RoutineRepository(private val context: Context) {
                 val adapter = RetrofitClient.moshi.adapter(DatabaseResponse::class.java)
                 val response = adapter.fromJson(cacheJson)
                 if (response != null) {
-                    allTeachers = response.teachers
                     val parsedEntries = processResponse(response)
+                    allTeachers = response.teachers
                     emit(parsedEntries)
                     hasCache = true
                 }
             } catch (e: Exception) {
-                Log.e("RoutineRepository", "Failed to parse cache", e)
+                Log.w(TAG, "Failed to parse cached routine", e)
             }
         }
 
-        try {
-            val response = RetrofitClient.api.getRoutine()
-            allTeachers = response.teachers
-
-            try {
-                val adapter = RetrofitClient.moshi.adapter(DatabaseResponse::class.java)
-                val json = adapter.toJson(response)
-                prefs.edit().putString("cached_response", json).apply()
-            } catch (e: Exception) {
-                Log.e("RoutineRepository", "Failed to save cache", e)
+        fetchValidateAndStore()
+            .onSuccess { parsedEntries ->
+                emit(parsedEntries)
             }
-
-            val parsedEntries = processResponse(response)
-            emit(parsedEntries)
-        } catch (e: Exception) {
-            if (!hasCache) {
-                throw e
+            .onFailure { error ->
+                if (!hasCache) {
+                    throw error
+                }
             }
-        }
     }.flowOn(Dispatchers.IO)
+
+    companion object {
+        private const val TAG = "RoutineRepository"
+    }
 }

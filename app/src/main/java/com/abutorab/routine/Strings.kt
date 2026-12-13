@@ -1,0 +1,377 @@
+package com.abutorab.routine
+
+import androidx.compose.runtime.compositionLocalOf
+import java.util.Calendar
+import java.util.Locale
+
+enum class Language(val prefValue: String) {
+    EN("en"),
+    BN("bn");
+
+    companion object {
+        fun fromPref(value: String?): Language =
+            if (value == BN.prefValue) BN else EN
+    }
+}
+
+val LocalLanguage = compositionLocalOf { Language.EN }
+
+data class AppStrings(
+    val schoolName: String,
+    val schoolLocation: String,
+    val welcomeSubtitle: String,
+    val schoolLogoDesc: String,
+    val refreshContentDesc: String,
+    val switchToLightThemeDesc: String,
+    val switchToDarkThemeDesc: String,
+    val languageToggleDesc: String,
+    val statusNeverUpdated: String,
+    val statusNeverUpdatedOffline: String,
+    val snackbarUpdated: String,
+    val snackbarUpToDate: String,
+    val reasonNoNetwork: String,
+    val reasonUnknown: String,
+    val modeByTeacher: String,
+    val modeByClass: String,
+    val modeByPeriod: String,
+    val loadingSchedule: String,
+    val loadScheduleError: String,
+    val retry: String,
+    val noScheduleFound: String,
+    val noClassesScheduled: String,
+    val selectTeacherHint: String,
+    val selectClassHint: String,
+    val pleaseSelectTeacher: String,
+    val pleaseSelectClass: String,
+    val dayFallback: String,
+    val periodFallback: String,
+    val restHeading: String,
+    val tableDayHeader: String,
+    val tableBreakHeader: String,
+    val tiffinVerticalLabel: String,
+    val minuteShort: String,
+    val previous: String,
+    val next: String,
+    val free: String,
+    val notAvailable: String,
+    val close: String,
+    val teacherStatisticsTitle: String,
+    val expandDesc: String,
+    val collapseDesc: String,
+    val statTotalClasses: String,
+    val statTotalTeachingHours: String,
+    val statUniqueSubjects: String,
+    val statUniqueClasses: String,
+    val statAverageClasses: String,
+    val statBusiestWeekday: String,
+    val statLeastBusyWeekday: String,
+    val statusUpdated: (String) -> String,
+    val statusUpdatedOffline: (String) -> String,
+    val snackbarFailed: (String) -> String,
+    val classScheduleTitle: (String) -> String,
+    val teacherRoutineTitle: (String) -> String,
+    val minutesLeft: (Int) -> String,
+    val popupSingleClassTitle: (String) -> String,
+    val popupMultiClassTitle: (String) -> String,
+    val teachingHoursValue: (Int, Int) -> String,
+    val weekdayClassesValue: (String, Int) -> String
+)
+
+private val EN_STRINGS = AppStrings(
+    schoolName = "Abutorab M.L. High School",
+    schoolLocation = "Mirsarai, Chattogram",
+    welcomeSubtitle = "Welcome to the Official Routine Portal. Stay updated with your daily class schedules seamlessly.",
+    schoolLogoDesc = "School Logo",
+    refreshContentDesc = "Refresh routine",
+    switchToLightThemeDesc = "Switch to Light Theme",
+    switchToDarkThemeDesc = "Switch to Dark Theme",
+    languageToggleDesc = "Switch language to Bengali",
+    statusNeverUpdated = "Saved data - not yet refreshed",
+    statusNeverUpdatedOffline = "Saved data - Offline, showing saved routine",
+    snackbarUpdated = "Routine updated",
+    snackbarUpToDate = "Already up to date",
+    reasonNoNetwork = "No internet connection",
+    reasonUnknown = "Unknown error",
+    modeByTeacher = "👤 By Teacher",
+    modeByClass = "🏫 By Class",
+    modeByPeriod = "🕐 By Period",
+    loadingSchedule = "Loading Schedule...",
+    loadScheduleError = "Failed to load schedule. Please try again.",
+    retry = "Retry",
+    noScheduleFound = "No schedule found",
+    noClassesScheduled = "No classes scheduled.",
+    selectTeacherHint = "Select a teacher...",
+    selectClassHint = "Select a class...",
+    pleaseSelectTeacher = "Please select a teacher.",
+    pleaseSelectClass = "Please select a class.",
+    dayFallback = "Day",
+    periodFallback = "Period",
+    restHeading = "Rest(Free Period):",
+    tableDayHeader = "Day",
+    tableBreakHeader = "Break",
+    tiffinVerticalLabel = "T I F F I N   B R E A K",
+    minuteShort = "m",
+    previous = "Previous",
+    next = "Next",
+    free = "Free",
+    notAvailable = "N/A",
+    close = "Close",
+    teacherStatisticsTitle = "Teacher Statistics",
+    expandDesc = "Expand",
+    collapseDesc = "Collapse",
+    statTotalClasses = "📚 Total Classes:",
+    statTotalTeachingHours = "⏱️ Total Teaching Hours:",
+    statUniqueSubjects = "📖 Unique Subjects:",
+    statUniqueClasses = "🏫 Unique Classes:",
+    statAverageClasses = "📊 Average Classes per Day:",
+    statBusiestWeekday = "🏃 Busiest Weekday:",
+    statLeastBusyWeekday = "🚶 Least Busy Weekday:",
+    statusUpdated = { timeText -> "Updated $timeText" },
+    statusUpdatedOffline = { timeText -> "Updated $timeText - Offline, showing saved routine" },
+    snackbarFailed = { reason -> "Couldn't refresh: $reason" },
+    classScheduleTitle = { cls -> "Class $cls's Schedule" },
+    teacherRoutineTitle = { teacher -> "$teacher's Class Routine" },
+    minutesLeft = { mins -> "$mins min left" },
+    popupSingleClassTitle = { cls -> "Class $cls" },
+    popupMultiClassTitle = { classes -> "Classes $classes" },
+    teachingHoursValue = { hours, mins -> "${hours}h ${mins}m" },
+    weekdayClassesValue = { dayName, count -> "$dayName ($count classes)" }
+)
+
+private val BN_STRINGS = AppStrings(
+    schoolName = "আবুতোরাব বহুমুখী উচ্চ বিদ্যালয়",
+    schoolLocation = "মিরসরাই, চট্টগ্রাম",
+    welcomeSubtitle = "আমাদের অফিসিয়াল রুটিন পোর্টালে স্বাগতম। প্রতিদিনের ক্লাসের সময়সূচি সম্পর্কে থাকুন সর্বদা হালনাগাদ।",
+    schoolLogoDesc = "বিদ্যালয়ের লোগো",
+    refreshContentDesc = "রুটিন রিফ্রেশ করুন",
+    switchToLightThemeDesc = "লাইট থিমে পরিবর্তন করুন",
+    switchToDarkThemeDesc = "ডার্ক থিমে পরিবর্তন করুন",
+    languageToggleDesc = "ভাষা ইংরেজিতে পরিবর্তন করুন",
+    statusNeverUpdated = "সংরক্ষিত তথ্য - এখনও রিফ্রেশ হয়নি",
+    statusNeverUpdatedOffline = "সংরক্ষিত তথ্য - অফলাইন, সংরক্ষিত রুটিন দেখানো হচ্ছে",
+    snackbarUpdated = "রুটিন আপডেট হয়েছে",
+    snackbarUpToDate = "রুটিন আগেই আপডেট আছে",
+    reasonNoNetwork = "ইন্টারনেট সংযোগ নেই",
+    reasonUnknown = "অজানা ত্রুটি",
+    modeByTeacher = "👤 শিক্ষক অনুযায়ী",
+    modeByClass = "🏫 শ্রেণি অনুযায়ী",
+    modeByPeriod = "🕐 পিরিয়ড অনুযায়ী",
+    loadingSchedule = "রুটিন লোড হচ্ছে...",
+    loadScheduleError = "রুটিন লোড করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
+    retry = "আবার চেষ্টা করুন",
+    noScheduleFound = "কোনো ক্লাস পাওয়া যায়নি",
+    noClassesScheduled = "কোনো ক্লাস নির্ধারিত নেই।",
+    selectTeacherHint = "শিক্ষক নির্বাচন করুন...",
+    selectClassHint = "শ্রেণি নির্বাচন করুন...",
+    pleaseSelectTeacher = "অনুগ্রহ করে একজন শিক্ষক নির্বাচন করুন।",
+    pleaseSelectClass = "অনুগ্রহ করে একটি শ্রেণি নির্বাচন করুন।",
+    dayFallback = "দিন",
+    periodFallback = "পিরিয়ড",
+    restHeading = "বিশ্রাম(ফ্রি পিরিয়ড)",
+    tableDayHeader = "দিন",
+    tableBreakHeader = "বিরতি",
+    tiffinVerticalLabel = "টিফিন বিরতি",
+    minuteShort = "মি.",
+    previous = "পূর্ববর্তী",
+    next = "পরবর্তী",
+    free = "খালি",
+    notAvailable = "প্রযোজ্য নয়",
+    close = "বন্ধ করুন",
+    teacherStatisticsTitle = "শিক্ষকের পরিসংখ্যান",
+    expandDesc = "বিস্তারিত",
+    collapseDesc = "সংকুচিত",
+    statTotalClasses = "📚 মোট ক্লাস:",
+    statTotalTeachingHours = "⏱️ মোট পাঠদানের সময়:",
+    statUniqueSubjects = "📖 মোট স্বতন্ত্র বিষয়:",
+    statUniqueClasses = "🏫 মোট স্বতন্ত্র শ্রেণি:",
+    statAverageClasses = "📊 দৈনিক গড় ক্লাস:",
+    statBusiestWeekday = "🏃 ব্যস্ততম দিন:",
+    statLeastBusyWeekday = "🚶 সবচেয়ে কম ব্যস্ত দিন:",
+    statusUpdated = { timeText -> "আপডেট হয়েছে $timeText" },
+    statusUpdatedOffline = { timeText -> "আপডেট হয়েছে $timeText - অফলাইন, সংরক্ষিত রুটিন দেখানো হচ্ছে" },
+    snackbarFailed = { reason -> "রিফ্রেশ করা যায়নি: $reason" },
+    classScheduleTitle = { cls -> "শ্রেণি $cls-এর রুটিন" },
+    teacherRoutineTitle = { teacher -> "$teacher-এর ক্লাস রুটিন" },
+    minutesLeft = { mins -> "${toBengaliDigits(mins.toString())} মিনিট বাকি" },
+    popupSingleClassTitle = { cls -> "শ্রেণি $cls" },
+    popupMultiClassTitle = { classes -> "শ্রেণিসমূহ $classes" },
+    teachingHoursValue = { hours, mins ->
+        "${toBengaliDigits(hours.toString())} ঘণ্টা ${toBengaliDigits(mins.toString())} মি."
+    },
+    weekdayClassesValue = { dayName, count ->
+        "$dayName (${toBengaliDigits(count.toString())}টি ক্লাস)"
+    }
+)
+
+fun appStrings(language: Language): AppStrings =
+    if (language == Language.BN) BN_STRINGS else EN_STRINGS
+
+private val BENGALI_DIGITS = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
+
+fun toBengaliDigits(input: String): String {
+    if (input.isEmpty()) return input
+    val sb = StringBuilder(input.length)
+    for (ch in input) {
+        if (ch in '0'..'9') {
+            sb.append(BENGALI_DIGITS[ch - '0'])
+        } else {
+            sb.append(ch)
+        }
+    }
+    return sb.toString()
+}
+
+fun formatNumber(value: Int, language: Language): String =
+    if (language == Language.BN) toBengaliDigits(value.toString()) else value.toString()
+
+fun formatDecimal(value: String, language: Language): String =
+    if (language == Language.BN) toBengaliDigits(value) else value
+
+private val EN_MONTHS_SHORT = arrayOf(
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+)
+
+private val BN_MONTHS_SHORT = arrayOf(
+    "জানু", "ফেব্রু", "মার্চ", "এপ্রিল", "মে", "জুন",
+    "জুলাই", "আগস্ট", "সেপ্টে", "অক্টো", "নভে", "ডিসে"
+)
+
+fun formatStatusTimestamp(millis: Long, language: Language): String {
+    val cal = Calendar.getInstance().apply { timeInMillis = millis }
+    val day = cal.get(Calendar.DAY_OF_MONTH)
+    val monthIdx = cal.get(Calendar.MONTH).coerceIn(0, 11)
+    val hour = cal.get(Calendar.HOUR_OF_DAY)
+    val minute = cal.get(Calendar.MINUTE)
+    val timePart = String.format(Locale.US, "%02d:%02d", hour, minute)
+    return if (language == Language.BN) {
+        val raw = "$day ${BN_MONTHS_SHORT[monthIdx]}, $timePart"
+        toBengaliDigits(raw)
+    } else {
+        "$day ${EN_MONTHS_SHORT[monthIdx]}, $timePart"
+    }
+}
+
+private val DAY_EN_MAP = mapOf(
+    2 to "Sunday",
+    3 to "Monday",
+    4 to "Tuesday",
+    5 to "Wednesday",
+    6 to "Thursday"
+)
+
+private val DAY_BN_MAP = mapOf(
+    2 to "রবিবার",
+    3 to "সোমবার",
+    4 to "মঙ্গলবার",
+    5 to "বুধবার",
+    6 to "বৃহস্পতিবার"
+)
+
+fun displayDay(day: Int, language: Language): String {
+    val map = if (language == Language.BN) DAY_BN_MAP else DAY_EN_MAP
+    return map[day] ?: day.toString()
+}
+
+private val PERIOD_EN_MAP = mapOf(
+    1 to "1st Period",
+    2 to "2nd Period",
+    3 to "3rd Period",
+    4 to "4th Period",
+    -1 to "Tiffin Break",
+    5 to "5th Period",
+    6 to "6th Period",
+    7 to "7th Period"
+)
+
+private val PERIOD_BN_MAP = mapOf(
+    1 to "১ম পিরিয়ড",
+    2 to "২য় পিরিয়ড",
+    3 to "৩য় পিরিয়ড",
+    4 to "৪র্থ পিরিয়ড",
+    -1 to "টিফিন বিরতি",
+    5 to "৫ম পিরিয়ড",
+    6 to "৬ষ্ঠ পিরিয়ড",
+    7 to "৭ম পিরিয়ড"
+)
+
+fun displayPeriodName(periodNum: Int, language: Language): String {
+    val map = if (language == Language.BN) PERIOD_BN_MAP else PERIOD_EN_MAP
+    return map[periodNum] ?: periodNum.toString()
+}
+
+fun displayPeriodTime(time: String, language: Language): String =
+    if (language == Language.BN) toBengaliDigits(time) else time
+
+private val CLASS_GRADE_BN_MAP = mapOf(
+    "VI" to "৬ষ্ঠ",
+    "VII" to "৭ম",
+    "VIII" to "৮ম",
+    "IX" to "৯ম",
+    "X" to "১০ম"
+)
+
+private val CLASS_SECTION_BN_MAP = mapOf(
+    "A" to "ক",
+    "B" to "খ"
+)
+
+fun displayClass(className: String, language: Language): String {
+    if (language == Language.EN) return className
+    val trimmed = className.trim()
+    if (trimmed.isEmpty()) return className
+    val parts = trimmed.split("-", limit = 2)
+    val gradeBn = CLASS_GRADE_BN_MAP[parts[0].trim()] ?: return className
+    if (parts.size == 1) return gradeBn
+    val sectionBn = CLASS_SECTION_BN_MAP[parts[1].trim()] ?: return className
+    return "$gradeBn-$sectionBn"
+}
+
+private val SUBJECT_BN_EXACT_MAP = mapOf(
+    "Ben-1" to "বাংলা ১ম",
+    "Ben-2" to "বাংলা ২য়",
+    "Ben-1 & 2" to "বাংলা ১ম ও ২য়",
+    "Eng-1" to "ইংরেজি ১ম",
+    "Eng-2" to "ইংরেজি ২য়",
+    "Math" to "গণিত",
+    "H-Math" to "উচ্চতর গণিত",
+    "Higher Math" to "উচ্চতর গণিত",
+    "G.Science" to "সাধারণ বিজ্ঞান",
+    "G.Sci" to "সাধারণ বিজ্ঞান",
+    "General Science" to "সাধারণ বিজ্ঞান",
+    "BGS" to "বা. ও বিশ্বপরিচয়",
+    "Religion" to "ধর্ম",
+    "ICT" to "আইসিটি",
+    "Agriculture" to "কৃষিশিক্ষা",
+    "Agri" to "কৃষিশিক্ষা",
+    "Physics" to "পদার্থবিজ্ঞান",
+    "Phy" to "পদার্থবিজ্ঞান",
+    "Chemistry" to "রসায়ন",
+    "Biology" to "জীববিজ্ঞান",
+    "Bio" to "জীববিজ্ঞান",
+    "History" to "ইতিহাস",
+    "Geography" to "ভূগোল",
+    "Geo" to "ভূগোল",
+    "Civics" to "পৌরনীতি",
+    "Accounting" to "হিসাববিজ্ঞান",
+    "Acc" to "হিসাববিজ্ঞান",
+    "B.Ent" to "ব্যবসায় উদ্যোগ",
+    "Business Entrepreneurship" to "ব্যবসায় উদ্যোগ",
+    "F&B" to "ফিন্যান্স ও ব্যাংকিং",
+    "Finance & Banking" to "ফিন্যান্স ও ব্যাংকিং",
+    "P.Ed" to "শারীরিক শিক্ষা",
+    "Physical Education" to "শারীরিক শিক্ষা"
+)
+
+private val SUBJECT_BN_LOWER_MAP = SUBJECT_BN_EXACT_MAP.entries.associate { (k, v) ->
+    k.lowercase(Locale.US) to v
+}
+
+fun displaySubject(subject: String, language: Language): String {
+    if (language == Language.EN) return subject
+    val trimmed = subject.trim()
+    if (trimmed.isEmpty()) return subject
+    return SUBJECT_BN_EXACT_MAP[trimmed]
+        ?: SUBJECT_BN_LOWER_MAP[trimmed.lowercase(Locale.US)]
+        ?: subject
+}

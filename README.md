@@ -19,3 +19,15 @@ View your app in AI Studio: https://ai.studio/apps/83071d92-32ac-4996-9102-a435e
 4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
 5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
 6. Run the app on an emulator or physical device
+
+## Release rules
+
+- Never delete or recreate the workflow file (`.github/workflows/android-release.yml`).
+- Never change the keystore secret (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`).
+- `versionCode` comes from `BUILD_NUMBER` (`1000 + BUILD_NUMBER`, defaulting to `1` for local builds without `BUILD_NUMBER`).
+
+## Updating the routine data
+
+- In Apps Script, use **Deploy > Manage deployments > pencil icon > Version: New version > Deploy**.
+- Never use **New deployment**, because it creates a new URL and every installed app stops updating.
+

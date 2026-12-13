@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -44,7 +45,10 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import android.content.Context
 import com.abutorab.routine.data.RoutineEntry
+import com.abutorab.routine.ui.RefreshOutcome
+import com.abutorab.routine.ui.RefreshStatus
 import com.abutorab.routine.ui.RoutineUiState
 import com.abutorab.routine.ui.RoutineViewModel
 import com.abutorab.routine.ui.SearchMode
@@ -59,11 +63,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Nightlight
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Schedule
 
@@ -108,6 +120,28 @@ fun getCurrentPeriodNum(): Int {
     return 1
 }
 
+fun getInitialDayRowIndex(calendar: Calendar = Calendar.getInstance()): Int {
+    val dayValue = calendar.get(Calendar.DAY_OF_WEEK) + 1
+    val idx = daysConfig.indexOfFirst { it.first == dayValue }
+    return if (idx >= 0) idx else 0
+}
+
+fun getInitialPeriodNum(calendar: Calendar = Calendar.getInstance()): Int {
+    val currentMin = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+    for (p in periodsConfig) {
+        if (p.num == -1) continue
+        val range = p.time.split("-")
+        if (range.size == 2) {
+            val startMin = parseToMinutesHelper(range[0])
+            val endMin = parseToMinutesHelper(range[1])
+            if (currentMin in startMin..endMin || currentMin < startMin) {
+                return p.num
+            }
+        }
+    }
+    return 1
+}
+
 class MainActivity : ComponentActivity() {
     private val viewModel: RoutineViewModel by viewModels()
 
@@ -128,16 +162,33 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
+            val appPrefs = remember { getSharedPreferences("app_prefs", Context.MODE_PRIVATE) }
+            var language by remember {
+                mutableStateOf(Language.fromPref(appPrefs.getString("language", Language.EN.prefValue)))
+            }
+            val onLanguageToggle = {
+                val next = if (language == Language.EN) Language.BN else Language.EN
+                language = next
+                appPrefs.edit().putString("language", next.prefValue).apply()
+            }
             var darkTheme by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Boolean?>(null) }
             val isDark = darkTheme ?: androidx.compose.foundation.isSystemInDarkTheme()
-            MyApplicationTheme(darkTheme = isDark) {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    RoutineApp(
-                        viewModel = viewModel,
-                        isDarkTheme = isDark,
-                        onThemeToggle = { darkTheme = !isDark },
-                        modifier = Modifier.padding(innerPadding)
-                    )
+            CompositionLocalProvider(LocalLanguage provides language) {
+                MyApplicationTheme(darkTheme = isDark) {
+                    val snackbarHostState = remember { SnackbarHostState() }
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+                    ) { innerPadding ->
+                        RoutineApp(
+                            viewModel = viewModel,
+                            isDarkTheme = isDark,
+                            onThemeToggle = { darkTheme = !isDark },
+                            onLanguageToggle = onLanguageToggle,
+                            snackbarHostState = snackbarHostState,
+                            modifier = Modifier.padding(innerPadding)
+                        )
+                    }
                 }
             }
         }
@@ -150,11 +201,33 @@ fun RoutineApp(
     viewModel: RoutineViewModel,
     isDarkTheme: Boolean,
     onThemeToggle: () -> Unit,
+    onLanguageToggle: () -> Unit,
+    snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
+    val language = LocalLanguage.current
+    val strings = appStrings(language)
+    val bnLineHeight = if (language == Language.BN) 1.45.em else TextUnit.Unspecified
+    val currentLanguage by rememberUpdatedState(language)
+
     val uiState by viewModel.uiState.collectAsState()
     val searchMode by viewModel.searchMode.collectAsState()
     val selectedQuery by viewModel.selectedQuery.collectAsState()
+    val refreshStatus by viewModel.refreshStatus.collectAsState()
+
+    LaunchedEffect(viewModel, snackbarHostState) {
+        viewModel.refreshOutcomes.collect { outcome ->
+            val activeStrings = appStrings(currentLanguage)
+            val message = when (outcome) {
+                is RefreshOutcome.Updated -> activeStrings.snackbarUpdated
+                is RefreshOutcome.UpToDate -> activeStrings.snackbarUpToDate
+                is RefreshOutcome.NoNetwork -> activeStrings.snackbarFailed(activeStrings.reasonNoNetwork)
+                is RefreshOutcome.Failed -> activeStrings.snackbarFailed(formatShortReason(outcome.reason, activeStrings))
+            }
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
 
     var previousMode by rememberSaveable { mutableStateOf<String?>(null) }
     var previousQuery by rememberSaveable { mutableStateOf<String?>(null) }
@@ -184,47 +257,56 @@ fun RoutineApp(
         HeaderComponent(
             isDarkTheme = isDarkTheme,
             onThemeToggle = onThemeToggle,
-            modifier = Modifier.padding(bottom = 16.dp)
+            onLanguageToggle = onLanguageToggle,
+            isRefreshing = refreshStatus.isRefreshing,
+            onRefreshClick = { viewModel.refreshRoutine() },
+            modifier = Modifier.padding(bottom = 6.dp)
         )
 
-        Row(
+        RoutineStatusLine(
+            refreshStatus = refreshStatus,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 16.dp),
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             FilterChip(
                 selected = searchMode == SearchMode.BY_TEACHER,
                 onClick = { viewModel.setMode(SearchMode.BY_TEACHER) },
-                label = { Text("👤 By Teacher") },
-                modifier = Modifier.padding(end = 8.dp)
+                label = { Text(strings.modeByTeacher, lineHeight = bnLineHeight) }
             )
             FilterChip(
                 selected = searchMode == SearchMode.BY_CLASS,
                 onClick = { viewModel.setMode(SearchMode.BY_CLASS) },
-                label = { Text("🏫 By Class") },
-                modifier = Modifier.padding(end = 8.dp)
+                label = { Text(strings.modeByClass, lineHeight = bnLineHeight) }
             )
             FilterChip(
                 selected = searchMode == SearchMode.BY_PERIOD,
                 onClick = { viewModel.setMode(SearchMode.BY_PERIOD) },
-                label = { Text("🕐 By Period") }
+                label = { Text(strings.modeByPeriod, lineHeight = bnLineHeight) }
             )
         }
 
         when (val state = uiState) {
             is RoutineUiState.Loading -> {
                 CircularProgressIndicator(modifier = Modifier.padding(top = 48.dp))
-                Text("Loading Schedule...", modifier = Modifier.padding(top = 16.dp))
+                Text(strings.loadingSchedule, lineHeight = bnLineHeight, modifier = Modifier.padding(top = 16.dp))
             }
             is RoutineUiState.Error -> {
                 Text(
-                    text = state.message,
+                    text = if (language == Language.BN) strings.loadScheduleError else state.message,
                     color = MaterialTheme.colorScheme.error,
+                    lineHeight = bnLineHeight,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 48.dp)
                 )
                 Button(onClick = { viewModel.loadData() }, modifier = Modifier.padding(top = 16.dp)) {
-                    Text("Retry")
+                    Text(strings.retry, lineHeight = bnLineHeight)
                 }
             }
             is RoutineUiState.Success -> {
@@ -262,10 +344,11 @@ fun RoutineApp(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = daysConfig.find { it.first == selectedDay }?.second ?: "Day",
+                                        text = if (daysConfig.any { it.first == selectedDay }) displayDay(selectedDay, language) else strings.dayFallback,
                                         modifier = Modifier.weight(1f),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.bodyLarge
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        lineHeight = bnLineHeight
                                     )
                                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = dayExpanded)
                                 }
@@ -274,9 +357,9 @@ fun RoutineApp(
                                 expanded = dayExpanded,
                                 onDismissRequest = { dayExpanded = false }
                             ) {
-                                daysConfig.forEach { (dVal, dName) ->
+                                daysConfig.forEach { (dVal, _) ->
                                     DropdownMenuItem(
-                                        text = { Text(dName) },
+                                        text = { Text(displayDay(dVal, language), lineHeight = bnLineHeight) },
                                         onClick = { selectedDay = dVal; dayExpanded = false }
                                     )
                                 }
@@ -299,10 +382,11 @@ fun RoutineApp(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = validPeriods.find { it.num == selectedPeriod }?.name ?: "Period",
+                                        text = if (validPeriods.any { it.num == selectedPeriod }) displayPeriodName(selectedPeriod, language) else strings.periodFallback,
                                         modifier = Modifier.weight(1f),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.bodyLarge
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        lineHeight = bnLineHeight
                                     )
                                     ExposedDropdownMenuDefaults.TrailingIcon(expanded = periodExpanded)
                                 }
@@ -313,7 +397,7 @@ fun RoutineApp(
                             ) {
                                 validPeriods.forEach { p ->
                                     DropdownMenuItem(
-                                        text = { Text(p.name) },
+                                        text = { Text(displayPeriodName(p.num, language), lineHeight = bnLineHeight) },
                                         onClick = { selectedPeriod = p.num; periodExpanded = false }
                                     )
                                 }
@@ -327,9 +411,10 @@ fun RoutineApp(
                     
                     if (periodEntries.isEmpty() && freeTeachers.isEmpty()) {
                         Text(
-                            text = "No classes scheduled.",
+                            text = strings.noClassesScheduled,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = bnLineHeight,
                             modifier = Modifier.padding(top = 48.dp)
                         )
                     } else {
@@ -353,16 +438,18 @@ fun RoutineApp(
                                     ) {
                                         Column {
                                             Text(
-                                                text = entry.className,
+                                                text = displayClass(entry.className, language),
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                lineHeight = bnLineHeight
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
-                                                text = entry.subject,
+                                                text = displaySubject(entry.subject, language),
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                                lineHeight = bnLineHeight
                                             )
                                         }
                                         Text(
@@ -391,10 +478,11 @@ fun RoutineApp(
                                             modifier = Modifier.fillMaxWidth().padding(16.dp)
                                         ) {
                                             Text(
-                                                text = "Rest:",
+                                                text = strings.restHeading,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                lineHeight = bnLineHeight
                                             )
                                             Spacer(modifier = Modifier.height(8.dp))
                                             androidx.compose.foundation.layout.FlowRow(
@@ -447,11 +535,15 @@ fun RoutineApp(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val anchorText = selectedQuery?.let {
+                                    if (searchMode == SearchMode.BY_CLASS) displayClass(it, language) else it
+                                } ?: if (searchMode == SearchMode.BY_TEACHER) strings.selectTeacherHint else strings.selectClassHint
                                 Text(
-                                    text = selectedQuery ?: if (searchMode == SearchMode.BY_TEACHER) "Select a teacher..." else "Select a class...",
+                                    text = anchorText,
                                     modifier = Modifier.weight(1f),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.bodyLarge
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    lineHeight = bnLineHeight
                                 )
                                 ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
                             }
@@ -461,8 +553,9 @@ fun RoutineApp(
                             onDismissRequest = { expanded = false }
                         ) {
                             options.forEach { option ->
+                                val label = if (searchMode == SearchMode.BY_CLASS) displayClass(option, language) else option
                                 DropdownMenuItem(
-                                    text = { Text(option) },
+                                    text = { Text(label, lineHeight = bnLineHeight) },
                                     onClick = {
                                         viewModel.setQuery(option)
                                         expanded = false
@@ -500,9 +593,9 @@ fun RoutineApp(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 val titleText = if (searchMode == SearchMode.BY_CLASS) {
-                                    "Class $currentQuery's Schedule"
+                                    strings.classScheduleTitle(displayClass(currentQuery, language))
                                 } else {
-                                    "$currentQuery's Class Routine"
+                                    strings.teacherRoutineTitle(currentQuery)
                                 }
                                 
                                 Text(
@@ -511,16 +604,18 @@ fun RoutineApp(
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(bottom = 16.dp),
                                     color = MaterialTheme.colorScheme.primary,
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = bnLineHeight
                                 )
 
                                 if (relevantEntries.isEmpty()) {
                                     Text(
-                                        text = "No schedule found",
+                                        text = strings.noScheduleFound,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(top = 48.dp),
-                                        textAlign = TextAlign.Center
+                                        textAlign = TextAlign.Center,
+                                        lineHeight = bnLineHeight
                                     )
                                 } else {
                                     RoutineTableWrapper(
@@ -538,10 +633,11 @@ fun RoutineApp(
                         } else {
                             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                                 Text(
-                                    text = "Please select ${if (searchMode == SearchMode.BY_CLASS) "a class" else "a teacher"}.",
+                                    text = if (searchMode == SearchMode.BY_CLASS) strings.pleaseSelectClass else strings.pleaseSelectTeacher,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(top = 48.dp),
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = bnLineHeight
                                 )
                             }
                         }
@@ -566,17 +662,44 @@ fun RoutineTableWrapper(
     val offsetX = remember { androidx.compose.animation.core.Animatable(0f) }
     val offsetY = remember { androidx.compose.animation.core.Animatable(0f) }
     var initialSetupDone by remember { mutableStateOf(false) }
+    var initialScaleApplied by remember { mutableStateOf(false) }
+    var lastMode by remember { mutableStateOf(mode) }
+    if (lastMode != mode) {
+        lastMode = mode
+        initialSetupDone = false
+        initialScaleApplied = false
+    }
     var tableSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val coroutineScope = rememberCoroutineScope()
     var popupInfo by remember { mutableStateOf<PopupInfo?>(null) }
     val density = androidx.compose.ui.platform.LocalDensity.current
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    val rowHeightsPx = remember {
+        mutableStateListOf<Int>().apply {
+            repeat(daysConfig.size) { add(0) }
+        }
+    }
+    val currentEntries by rememberUpdatedState(entries)
+    val currentMode by rememberUpdatedState(mode)
+    val currentQuery by rememberUpdatedState(query)
+
+    val language = LocalLanguage.current
+    val strings = appStrings(language)
+    val bnLineHeight = if (language == Language.BN) 1.45.em else TextUnit.Unspecified
 
     if (popupInfo != null) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { popupInfo = null },
             title = {
                 val names = popupInfo!!.classNames
-                Text(if (names.size == 1) "Class ${names.first()}" else "Classes ${names.joinToString(", ")}")
+                Text(
+                    text = if (names.size == 1) {
+                        strings.popupSingleClassTitle(displayClass(names.first(), language))
+                    } else {
+                        strings.popupMultiClassTitle(names.joinToString(", ") { displayClass(it, language) })
+                    },
+                    lineHeight = bnLineHeight
+                )
             },
             text = {
                 Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
@@ -593,7 +716,13 @@ fun RoutineTableWrapper(
                         } ?: emptyList()
                         
                         if (info.classNames.size > 1) {
-                            Text(className, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 8.dp, top = if (info.classNames.indexOf(className) > 0) 8.dp else 0.dp))
+                            Text(
+                                text = displayClass(className, language),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                lineHeight = bnLineHeight,
+                                modifier = Modifier.padding(bottom = 8.dp, top = if (info.classNames.indexOf(className) > 0) 8.dp else 0.dp)
+                            )
                         }
                         
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -625,7 +754,7 @@ fun RoutineTableWrapper(
             },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = { popupInfo = null }) {
-                    Text("Close")
+                    Text(strings.close, lineHeight = bnLineHeight)
                 }
             }
         )
@@ -650,8 +779,10 @@ fun RoutineTableWrapper(
                     detectTapGestures(
                         onDoubleTap = { centroid: Offset ->
                             coroutineScope.launch {
-                                // Toggle between minScale and 1f
-                                val targetScale = if (scale < 1.0f) 1f else minScale
+                                // Toggle between minScale and readableScale
+                                val readableScale = maxOf(minScale, 0.85f).coerceAtMost(1f)
+                                val midpoint = (minScale + readableScale) / 2f
+                                val targetScale = if (scale < midpoint) readableScale else minScale
                                 androidx.compose.animation.core.animate(
                                     initialValue = scale,
                                     targetValue = targetScale,
@@ -680,14 +811,27 @@ fun RoutineTableWrapper(
                             }
                         },
                         onLongPress = { centroid: Offset ->
-                            if (mode == SearchMode.BY_TEACHER && query.isNotBlank() && query != "-") {
+                            val activeMode = currentMode
+                            val activeQuery = currentQuery
+                            if (activeMode == SearchMode.BY_TEACHER && activeQuery.isNotBlank() && activeQuery != "-") {
                                 val contentX = (centroid.x - offsetX.value) / scale
                                 val contentY = (centroid.y - offsetY.value) / scale
                                 val contentXDp = with(density) { contentX.toDp().value }
-                                val contentYDp = with(density) { contentY.toDp().value }
-                                
-                                if (contentYDp >= 56f) {
-                                    val dayIndex = ((contentYDp - 56f) / 80f).toInt()
+
+                                val effectiveHeaderPx = if (headerHeightPx > 0) headerHeightPx.toFloat() else with(density) { 56.dp.toPx() }
+                                if (contentY >= effectiveHeaderPx) {
+                                    var currentY = effectiveHeaderPx
+                                    var dayIndex = -1
+                                    val fallbackRowPx = with(density) { 80.dp.toPx() }
+                                    for (i in daysConfig.indices) {
+                                        val rowH = rowHeightsPx.getOrElse(i) { 0 }.let { if (it > 0) it.toFloat() else fallbackRowPx }
+                                        if (contentY >= currentY && contentY < currentY + rowH) {
+                                            dayIndex = i
+                                            break
+                                        }
+                                        currentY += rowH
+                                    }
+
                                     if (dayIndex in daysConfig.indices) {
                                         val dayValue = daysConfig[dayIndex].first
                                         var currentX = 100f
@@ -702,7 +846,7 @@ fun RoutineTableWrapper(
                                         }
                                         
                                         if (foundPeriod != null && foundPeriod != -1) {
-                                            val cellEntries = entries.filter { it.day == dayValue && it.period == foundPeriod && it.teacher == query }
+                                            val cellEntries = currentEntries.filter { it.day == dayValue && it.period == foundPeriod && it.teacher == activeQuery }
                                             val classNames = cellEntries.map { it.className }.distinct()
                                             if (classNames.isNotEmpty()) {
                                                 popupInfo = PopupInfo(dayValue, foundPeriod, classNames)
@@ -770,20 +914,75 @@ fun RoutineTableWrapper(
         ) {
             val desiredWidthDp = 900.dp
 
-            if (!initialSetupDone && availableWidthScope.value > 0) {
+            if (!initialScaleApplied && availableWidthScope.value > 0) {
                 val ratio = if (availableWidthScope < desiredWidthDp) {
                     (availableWidthScope.value / desiredWidthDp.value)
                 } else {
                     1f
                 }
-                scale = ratio
                 minScale = ratio
-                // Start at top left initially
-                coroutineScope.launch {
-                    offsetX.snapTo(0f)
-                    offsetY.snapTo(0f)
+                scale = maxOf(ratio, 0.85f).coerceAtMost(1f)
+                initialScaleApplied = true
+            }
+
+            val allRowsMeasured = rowHeightsPx.all { it > 0 }
+            LaunchedEffect(
+                initialSetupDone,
+                mode,
+                tableSize,
+                headerHeightPx,
+                allRowsMeasured,
+                availableWidthPx,
+                availableHeightPx
+            ) {
+                if (!initialSetupDone &&
+                    availableWidthPx > 0f &&
+                    availableHeightPx > 0f &&
+                    tableSize.width > 0 &&
+                    tableSize.height > 0 &&
+                    headerHeightPx > 0 &&
+                    allRowsMeasured
+                ) {
+                    val ratio = if (availableWidthScope < desiredWidthDp) {
+                        (availableWidthScope.value / desiredWidthDp.value)
+                    } else {
+                        1f
+                    }
+                    val readableScale = maxOf(ratio, 0.85f).coerceAtMost(1f)
+                    minScale = ratio
+                    scale = readableScale
+
+                    val targetDayIndex = getInitialDayRowIndex()
+                    val targetPeriodNum = getInitialPeriodNum()
+
+                    var colStartDp = 100f
+                    var colWidthDp = 110f
+                    for (p in periodsConfig) {
+                        val pWidth = if (p.num == -1) 50f else 110f
+                        if (p.num == targetPeriodNum) {
+                            colWidthDp = pWidth
+                            break
+                        }
+                        colStartDp += pWidth
+                    }
+
+                    val colCenterPx = with(density) { (colStartDp + colWidthDp / 2f).dp.toPx() }
+                    val rowTopPx = headerHeightPx.toFloat() + (0 until targetDayIndex).sumOf { rowHeightsPx[it] }.toFloat()
+                    val rowHeightPx = rowHeightsPx[targetDayIndex].toFloat()
+                    val rowCenterPx = rowTopPx + rowHeightPx / 2f
+
+                    val contentWidth = tableSize.width * readableScale
+                    val contentHeight = tableSize.height * readableScale
+                    val minX = minOf(0f, availableWidthPx - contentWidth)
+                    val minY = minOf(0f, availableHeightPx - contentHeight)
+
+                    val targetX = (availableWidthPx / 2f - colCenterPx * readableScale).coerceIn(minX, 0f)
+                    val targetY = (availableHeightPx / 2f - rowCenterPx * readableScale).coerceIn(minY, 0f)
+
+                    offsetX.snapTo(targetX)
+                    offsetY.snapTo(targetY)
+                    initialSetupDone = true
                 }
-                initialSetupDone = true
             }
 
             Box(
@@ -802,6 +1001,13 @@ fun RoutineTableWrapper(
                     allEntries = allEntries,
                     mode = mode,
                     query = query,
+                    rowHeightsPx = rowHeightsPx,
+                    onHeaderHeightMeasured = { headerHeightPx = it },
+                    onRowHeightMeasured = { index, heightPx ->
+                        if (index in rowHeightsPx.indices && rowHeightsPx[index] != heightPx) {
+                            rowHeightsPx[index] = heightPx
+                        }
+                    },
                     modifier = Modifier
                         .requiredWidth(desiredWidthDp)
                         .onSizeChanged { tableSize = it }
@@ -819,6 +1025,9 @@ fun RoutineTable(
     allEntries: List<RoutineEntry>,
     mode: SearchMode,
     query: String,
+    rowHeightsPx: List<Int> = emptyList(),
+    onHeaderHeightMeasured: (Int) -> Unit = {},
+    onRowHeightMeasured: (Int, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var currentTime by remember { mutableStateOf(Calendar.getInstance()) }
@@ -862,6 +1071,9 @@ fun RoutineTable(
     }
 
     val borderColor = MaterialTheme.colorScheme.outlineVariant
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val language = LocalLanguage.current
+    val strings = appStrings(language)
 
     Column(
         modifier = modifier
@@ -873,41 +1085,63 @@ fun RoutineTable(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(0xFF34495E))
+                .onSizeChanged { onHeaderHeightMeasured(it.height) }
         ) {
-            HeaderCell("Day", 100.dp)
+            HeaderCell(strings.tableDayHeader, 100.dp)
             periodsConfig.forEach { p ->
                 if (p.num == -1) {
-                    HeaderCell("Break", 50.dp, isTiffin = true, isActive = isPeriodActive(p.time)) 
+                    HeaderCell(strings.tableBreakHeader, 50.dp, isTiffin = true, isActive = isPeriodActive(p.time)) 
                 } else {
-                    HeaderCell(p.name, 110.dp, isActive = isPeriodActive(p.time), time = p.time)
+                    HeaderCell(
+                        text = displayPeriodName(p.num, language),
+                        width = 110.dp,
+                        isActive = isPeriodActive(p.time),
+                        time = displayPeriodTime(p.time, language)
+                    )
                 }
             }
         }
 
-        Row(modifier = Modifier.fillMaxWidth()) {
-            // Days Column
-            Column {
-                daysConfig.forEach { (dayValue, dayStr) ->
-                    Cell(dayStr, 100.dp, isDark = true, height = 80.dp, isActive = isDayActive(dayValue))
-                }
-            }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                daysConfig.forEachIndexed { rowIndex, (dayValue, _) ->
+                    val activeDay = isDayActive(dayValue)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max)
+                            .onSizeChanged { onRowHeightMeasured(rowIndex, it.height) }
+                    ) {
+                        Cell(displayDay(dayValue, language), 100.dp, isDark = true, height = 80.dp, isActive = activeDay)
 
-            periodsConfig.forEach { p ->
-                if (p.num == -1) {
-                    val activePeriod = isPeriodActive(p.time)
-                    val remMins = if (activePeriod) getRemainingMins(p.time) else null
-                    TiffinBreakCell(50.dp, 80.dp * 5, isActive = activePeriod, remainingMins = remMins)
-                } else {
-                    Column {
-                        val activePeriod = isPeriodActive(p.time)
-                        daysConfig.forEach { (dayValue, _) ->
-                            val text = getCellText(entries, dayValue, p.num, mode, query)
-                            val activeCell = activePeriod && isDayActive(dayValue)
-                            val remMins = if (activeCell) getRemainingMins(p.time) else null
-                            Cell(text, 110.dp, isDark = false, height = 80.dp, isActive = activeCell, remainingMins = remMins)
+                        periodsConfig.forEach { p ->
+                            if (p.num == -1) {
+                                Spacer(
+                                    modifier = Modifier
+                                        .width(50.dp)
+                                        .fillMaxHeight()
+                                )
+                            } else {
+                                val activePeriod = isPeriodActive(p.time)
+                                val text = getCellText(entries, dayValue, p.num, mode, query, language)
+                                val activeCell = activePeriod && activeDay
+                                val remMins = if (activeCell) getRemainingMins(p.time) else null
+                                Cell(text, 110.dp, isDark = false, height = 80.dp, isActive = activeCell, remainingMins = remMins)
+                            }
                         }
                     }
                 }
+            }
+
+            val tiffinPeriod = periodsConfig.first { it.num == -1 }
+            val activeTiffin = isPeriodActive(tiffinPeriod.time)
+            val tiffinRemMins = if (activeTiffin) getRemainingMins(tiffinPeriod.time) else null
+            val totalRowsHeightPx = rowHeightsPx.sum()
+            val totalRowsHeightDp = with(density) {
+                if (totalRowsHeightPx > 0) totalRowsHeightPx.toDp() else 80.dp * daysConfig.size
+            }
+            Box(modifier = Modifier.padding(start = 540.dp)) {
+                TiffinBreakCell(50.dp, totalRowsHeightDp, isActive = activeTiffin, remainingMins = tiffinRemMins)
             }
         }
     }
@@ -938,6 +1172,8 @@ fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, isTiffin: Boole
         label = "headerBgColor"
     )
 
+    val language = LocalLanguage.current
+    val bnLineHeight = if (language == Language.BN) 1.45.em else TextUnit.Unspecified
     val textColor = Color.White
     
     Box(
@@ -959,6 +1195,7 @@ fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, isTiffin: Boole
                 color = textColor,
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleMedium,
+                lineHeight = bnLineHeight,
                 maxLines = 1,
                 softWrap = false
             )
@@ -968,6 +1205,7 @@ fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, isTiffin: Boole
                     color = textColor.copy(alpha = 0.8f),
                     textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelSmall,
+                    lineHeight = bnLineHeight,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -983,6 +1221,10 @@ fun AdjacentClassCard(
     mainClassName: String,
     modifier: Modifier = Modifier
 ) {
+    val language = LocalLanguage.current
+    val strings = appStrings(language)
+    val bnLineHeight = if (language == Language.BN) 1.45.em else TextUnit.Unspecified
+
     androidx.compose.material3.Card(
         modifier = modifier.padding(4.dp),
         colors = androidx.compose.material3.CardDefaults.cardColors(
@@ -998,18 +1240,23 @@ fun AdjacentClassCard(
                 if (!isNext) {
                     androidx.compose.material3.Icon(
                         imageVector = Icons.Filled.ArrowBack,
-                        contentDescription = "Previous",
+                        contentDescription = strings.previous,
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                 }
-                Text(if (isNext) "Next" else "Previous", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = if (isNext) strings.next else strings.previous,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    lineHeight = bnLineHeight
+                )
                 if (isNext) {
                     Spacer(modifier = Modifier.width(4.dp))
                     androidx.compose.material3.Icon(
                         imageVector = Icons.Filled.ArrowForward,
-                        contentDescription = "Next",
+                        contentDescription = strings.next,
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -1017,15 +1264,26 @@ fun AdjacentClassCard(
             }
             Spacer(modifier = Modifier.height(4.dp))
             if (entries.isEmpty()) {
-                Text("Free", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                Text(strings.free, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, lineHeight = bnLineHeight)
                 Text("-", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 entries.forEachIndexed { index, entry ->
-                    val tName = entry.teacher.takeIf { it.isNotBlank() } ?: "Free"
-                    val sub = entry.subject.takeIf { it.isNotBlank() } ?: "N/A"
-                    val displaySub = sub + if (entry.className != mainClassName) " (${entry.className})" else ""
-                    Text(tName, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    Text(displaySub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    val tName = entry.teacher.takeIf { it.isNotBlank() } ?: strings.free
+                    val sub = entry.subject.takeIf { it.isNotBlank() }?.let { displaySubject(it, language) } ?: strings.notAvailable
+                    val displaySub = sub + if (entry.className != mainClassName) " (${displayClass(entry.className, language)})" else ""
+                    Text(
+                        text = tName,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Text(
+                        text = displaySub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        lineHeight = bnLineHeight
+                    )
                     if (index < entries.size - 1) {
                         androidx.compose.material3.HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp).fillMaxWidth(0.5f), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f))
                     }
@@ -1062,14 +1320,19 @@ fun Cell(text: String, width: androidx.compose.ui.unit.Dp, isDark: Boolean, heig
         label = "cellBgColor"
     )
 
+    val language = LocalLanguage.current
+    val strings = appStrings(language)
+    val cellLineHeight = if (language == Language.BN) 1.45.em else 1.3.em
+
     Box(
         modifier = Modifier
             .width(width)
-            .height(height)
+            .fillMaxHeight()
+            .heightIn(min = height)
             .background(animatedBackgroundColor)
             .border(if (isActive) 1.5.dp else 0.5.dp, if (isActive) Color(0xFF3498DB) else Color(0xFFE0E0E0))
             .hoverable(interactionSource = interactionSource)
-            .padding(2.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -1108,27 +1371,29 @@ fun Cell(text: String, width: androidx.compose.ui.unit.Dp, isDark: Boolean, heig
                         style = if (isDark) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
                         fontWeight = if (isDark || isActive) FontWeight.Bold else FontWeight.Medium,
                         color = if (isActive) Color(0xFF2980B9) else Color(0xFF333333),
-                        lineHeight = 16.sp,
-                        maxLines = if (isDark) 1 else Int.MAX_VALUE,
-                        softWrap = !isDark
+                        lineHeight = cellLineHeight,
+                        maxLines = Int.MAX_VALUE,
+                        softWrap = true
                     )
                 } else {
                     Text(
                         text = "-",
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF666666)
+                        color = Color(0xFF666666),
+                        lineHeight = cellLineHeight
                     )
                 }
             }
             if (remainingMins != null && !isDark) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "$remainingMins min left",
+                    text = strings.minutesLeft(remainingMins),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFFE74C3C),
                     fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    lineHeight = cellLineHeight
                 )
             }
         }
@@ -1137,6 +1402,9 @@ fun Cell(text: String, width: androidx.compose.ui.unit.Dp, isDark: Boolean, heig
 
 @Composable
 fun TiffinBreakCell(width: androidx.compose.ui.unit.Dp, totalHeight: androidx.compose.ui.unit.Dp, isActive: Boolean = false, remainingMins: Int? = null) {
+    val language = LocalLanguage.current
+    val strings = appStrings(language)
+    val bnLineHeight = if (language == Language.BN) 1.45.em else TextUnit.Unspecified
     val baseBackgroundColor = if (isActive) Color(0xFFFFD1AA) else Color(0xFFFFF0E6)
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -1170,19 +1438,21 @@ fun TiffinBreakCell(width: androidx.compose.ui.unit.Dp, totalHeight: androidx.co
         ) {
             if (isActive && remainingMins != null) {
                 Text(
-                    text = "$remainingMins m",
+                    text = "${formatNumber(remainingMins, language)} ${strings.minuteShort}",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color(0xFFD84315),
                     fontWeight = FontWeight.Bold,
+                    lineHeight = bnLineHeight,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
             Text(
-                text = "T I F F I N   B R E A K",
+                text = strings.tiffinVerticalLabel,
                 color = Color(0xFFC06030),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
-                letterSpacing = 2.sp,
+                letterSpacing = if (language == Language.BN) 0.sp else 2.sp,
+                lineHeight = bnLineHeight,
                 modifier = Modifier
                     .requiredWidth(totalHeight - if (isActive && remainingMins != null) 40.dp else 0.dp)
                     .rotate(-90f),
@@ -1199,7 +1469,8 @@ fun getCellText(
     day: Int,
     period: Int,
     mode: SearchMode,
-    query: String
+    query: String,
+    language: Language = Language.EN
 ): String {
     val filtered = entries.filter { it.day == day && it.period == period }
     if (filtered.isEmpty()) return ""
@@ -1211,13 +1482,132 @@ fun getCellText(
         val groupedBySubject = relevant.groupBy { it.subject }
         return groupedBySubject.entries.joinToString("\n") { (subject, refs) ->
             val teachers = refs.map { it.teacher }.distinct().joinToString("/")
-            "$subject ($teachers)"
+            val shownSubject = displaySubject(subject, language)
+            "$shownSubject ($teachers)"
         }
     } else {
         val relevant = filtered.filter { it.teacher == query }
         if (relevant.isEmpty()) return ""
 
-        return relevant.joinToString("\n") { "${it.className}\n${it.subject}" }
+        return relevant.joinToString("\n") {
+            val shownClass = displayClass(it.className, language)
+            val shownSubject = displaySubject(it.subject, language)
+            "$shownClass\n$shownSubject"
+        }
+    }
+}
+
+private fun formatShortReason(reason: String?, strings: AppStrings): String {
+    val clean = reason?.lineSequence()?.firstOrNull()?.trim().orEmpty()
+    if (clean.isEmpty()) return strings.reasonUnknown
+    return if (clean.length > 60) clean.take(57) + "..." else clean
+}
+
+@Composable
+fun RoutineStatusLine(
+    refreshStatus: RefreshStatus,
+    modifier: Modifier = Modifier
+) {
+    val language = LocalLanguage.current
+    val strings = appStrings(language)
+    val statusText = remember(refreshStatus.lastUpdatedMillis, refreshStatus.lastRefreshFailed, language) {
+        if (refreshStatus.lastUpdatedMillis == 0L) {
+            if (refreshStatus.lastRefreshFailed) {
+                strings.statusNeverUpdatedOffline
+            } else {
+                strings.statusNeverUpdated
+            }
+        } else {
+            val formattedTime = formatStatusTimestamp(refreshStatus.lastUpdatedMillis, language)
+            if (refreshStatus.lastRefreshFailed) {
+                strings.statusUpdatedOffline(formattedTime)
+            } else {
+                strings.statusUpdated(formattedTime)
+            }
+        }
+    }
+
+    Text(
+        text = statusText,
+        fontSize = 12.sp,
+        lineHeight = if (language == Language.BN) (12 * 1.45f).sp else TextUnit.Unspecified,
+        maxLines = if (language == Language.BN) Int.MAX_VALUE else 1,
+        overflow = if (language == Language.BN) TextOverflow.Clip else TextOverflow.Ellipsis,
+        textAlign = TextAlign.Center,
+        color = if (refreshStatus.lastRefreshFailed) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("routine_status_text")
+    )
+}
+
+@Composable
+fun LanguageTogglePill(
+    language: Language,
+    onToggle: () -> Unit,
+    isDarkTheme: Boolean,
+    contentDescriptionText: String,
+    modifier: Modifier = Modifier
+) {
+    val activeBg = MaterialTheme.colorScheme.primary
+    val activeText = MaterialTheme.colorScheme.onPrimary
+    val inactiveText = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF2C3E50)
+    val borderColor = inactiveText.copy(alpha = 0.4f)
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onToggle)
+            .semantics {
+                contentDescription = contentDescriptionText
+                role = Role.Button
+            }
+            .testTag("language_toggle")
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .height(30.dp)
+                .clip(RoundedCornerShape(15.dp))
+                .border(1.dp, borderColor, RoundedCornerShape(15.dp)),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .background(if (language == Language.EN) activeBg else Color.Transparent)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "EN",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (language == Language.EN) activeText else inactiveText
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .background(if (language == Language.BN) activeBg else Color.Transparent)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "বাং",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = (11 * 1.45f).sp,
+                    color = if (language == Language.BN) activeText else inactiveText
+                )
+            }
+        }
     }
 }
 
@@ -1225,8 +1615,15 @@ fun getCellText(
 fun HeaderComponent(
     isDarkTheme: Boolean,
     onThemeToggle: () -> Unit,
+    onLanguageToggle: () -> Unit,
+    isRefreshing: Boolean,
+    onRefreshClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val language = LocalLanguage.current
+    val strings = appStrings(language)
+    val bnLineHeight = if (language == Language.BN) 1.45.em else TextUnit.Unspecified
+
     Card(
         modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -1242,33 +1639,64 @@ fun HeaderComponent(
                 label = "ThemeRotation"
             )
 
-            androidx.compose.material3.IconButton(
-                onClick = onThemeToggle,
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp)
+                    .padding(4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier.rotate(rotation),
-                    contentAlignment = Alignment.Center
+                androidx.compose.material3.IconButton(
+                    onClick = onRefreshClick,
+                    enabled = !isRefreshing,
+                    modifier = Modifier.testTag("refresh_button")
                 ) {
-                    androidx.compose.animation.Crossfade(
-                        targetState = isDarkTheme,
-                        animationSpec = androidx.compose.animation.core.tween(durationMillis = 500),
-                        label = "ThemeCrossfade"
-                    ) { darkTheme ->
-                        if (darkTheme) {
-                            androidx.compose.material3.Icon(
-                                imageVector = Icons.Filled.WbSunny,
-                                contentDescription = "Switch to Light Theme",
-                                tint = Color(0xFFFFC107) // Amber/Gold for Sun
-                            )
-                        } else {
-                            androidx.compose.material3.Icon(
-                                imageVector = Icons.Filled.Nightlight,
-                                contentDescription = "Switch to Dark Theme",
-                                tint = Color(0xFF2C3E50) // Dark Blue for Moon
-                            )
+                    if (isRefreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF2C3E50)
+                        )
+                    } else {
+                        androidx.compose.material3.Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = strings.refreshContentDesc,
+                            tint = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF2C3E50)
+                        )
+                    }
+                }
+
+                LanguageTogglePill(
+                    language = language,
+                    onToggle = onLanguageToggle,
+                    isDarkTheme = isDarkTheme,
+                    contentDescriptionText = strings.languageToggleDesc
+                )
+
+                androidx.compose.material3.IconButton(
+                    onClick = onThemeToggle
+                ) {
+                    Box(
+                        modifier = Modifier.rotate(rotation),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.animation.Crossfade(
+                            targetState = isDarkTheme,
+                            animationSpec = androidx.compose.animation.core.tween(durationMillis = 500),
+                            label = "ThemeCrossfade"
+                        ) { darkTheme ->
+                            if (darkTheme) {
+                                androidx.compose.material3.Icon(
+                                    imageVector = Icons.Filled.WbSunny,
+                                    contentDescription = strings.switchToLightThemeDesc,
+                                    tint = Color(0xFFFFC107) // Amber/Gold for Sun
+                                )
+                            } else {
+                                androidx.compose.material3.Icon(
+                                    imageVector = Icons.Filled.Nightlight,
+                                    contentDescription = strings.switchToDarkThemeDesc,
+                                    tint = Color(0xFF2C3E50) // Dark Blue for Moon
+                                )
+                            }
                         }
                     }
                 }
@@ -1277,7 +1705,7 @@ fun HeaderComponent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(top = 48.dp, start = 24.dp, end = 24.dp, bottom = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
@@ -1286,21 +1714,26 @@ fun HeaderComponent(
                 ) {
                     androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(id = R.drawable.school_logo),
-                        contentDescription = "School Logo",
+                        contentDescription = strings.schoolLogoDesc,
                         modifier = Modifier
                             .size(48.dp)
                             .padding(end = 12.dp)
                     )
                     val textColor = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF34495E)
                     val defaultStyle = MaterialTheme.typography.headlineSmall
-                    val textStyle = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(defaultStyle) }
-                    val readyToDraw = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                    val textStyle = androidx.compose.runtime.remember(language, defaultStyle) {
+                        androidx.compose.runtime.mutableStateOf(defaultStyle)
+                    }
+                    val readyToDraw = androidx.compose.runtime.remember(language) {
+                        androidx.compose.runtime.mutableStateOf(false)
+                    }
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "Abutorab M.L. High School",
+                            text = strings.schoolName,
                             style = textStyle.value,
                             fontWeight = FontWeight.Bold,
+                            lineHeight = bnLineHeight,
                             maxLines = 1,
                             softWrap = false,
                             onTextLayout = { textLayoutResult ->
@@ -1317,9 +1750,10 @@ fun HeaderComponent(
                             color = textColor
                         )
                         Text(
-                            text = "Mirsarai, Chattogram",
+                            text = strings.schoolLocation,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
+                            lineHeight = bnLineHeight,
                             textAlign = TextAlign.Center,
                             color = textColor
                         )
@@ -1327,12 +1761,13 @@ fun HeaderComponent(
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Welcome to the Official Routine Portal. Stay updated with your daily class schedules seamlessly.",
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-            )
-        }
+                    text = strings.welcomeSubtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    lineHeight = bnLineHeight,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                )
+            }
         }
     }
 }
