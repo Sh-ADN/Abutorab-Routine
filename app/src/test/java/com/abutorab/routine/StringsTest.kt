@@ -100,4 +100,46 @@ class StringsTest {
         assertEquals("X-B", displayClass("X-B", Language.EN))
         assertEquals("Math", displaySubject("Math", Language.EN))
     }
+
+    @Test
+    fun statusLineFailureMessagesNeverMisreportOffline() {
+        val savedMillis = 1_700_000_000_000L
+        for (lang in listOf(Language.EN, Language.BN)) {
+            val serverLine = formatStatusLine(
+                lastUpdatedMillis = savedMillis,
+                lastRefreshFailed = true,
+                failure = com.abutorab.routine.data.FetchFailure.Server(500),
+                isOffline = false,
+                language = lang
+            )
+            assertTrue("Server status should not say Offline ($lang): $serverLine", !serverLine.contains("Offline", ignoreCase = true) && !serverLine.contains("অফলাইন"))
+
+            val badDataLine = formatStatusLine(
+                lastUpdatedMillis = savedMillis,
+                lastRefreshFailed = true,
+                failure = com.abutorab.routine.data.FetchFailure.BadData("empty"),
+                isOffline = false,
+                language = lang
+            )
+            assertTrue("BadData status should not say Offline ($lang): $badDataLine", !badDataLine.contains("Offline", ignoreCase = true) && !badDataLine.contains("অফলাইন"))
+        }
+
+        val rejectedEn = formatStatusLine(
+            lastUpdatedMillis = savedMillis,
+            lastRefreshFailed = true,
+            failure = com.abutorab.routine.data.FetchFailure.Rejected("too small"),
+            isOffline = false,
+            language = Language.EN
+        )
+        assertTrue(rejectedEn.contains("new routine could not be verified, showing routine from", ignoreCase = true))
+
+        val rejectedBn = formatStatusLine(
+            lastUpdatedMillis = savedMillis,
+            lastRefreshFailed = true,
+            failure = com.abutorab.routine.data.FetchFailure.Rejected("too small"),
+            isOffline = false,
+            language = Language.BN
+        )
+        assertTrue(rejectedBn.contains("নতুন রুটিন যাচাই করা যায়নি"))
+    }
 }

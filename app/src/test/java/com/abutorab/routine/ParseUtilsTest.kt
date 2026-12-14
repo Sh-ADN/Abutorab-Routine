@@ -131,11 +131,39 @@ class ParseUtilsTest {
     @Test
     fun acceptsRegexClassesAndReportsEmptyDayRange() {
         val xiResult = parseCell("Physics XI-A (2-3)", period = 1, teacher = "T4")
-        assertTrue(xiResult.problems.isEmpty())
+        assertEquals(2, xiResult.entries.size)
         assertEquals(listOf("XI-A", "XI-A"), xiResult.entries.map { it.className })
+        assertEquals(1, xiResult.problems.size)
+        assertEquals("New class XI-A recognised", xiResult.problems.first().reason)
 
         val emptyRange = parseCell("Math X-A ()", period = 2, teacher = "T5")
         assertTrue(emptyRange.entries.isEmpty())
         assertEquals(1, emptyRange.problems.size)
+    }
+
+    @Test
+    fun joinedLessonCharactersInSubjectAreRejected() {
+        val joined = parseCell("Math X-A, Math X-B", period = 3, teacher = "T6")
+        assertTrue(joined.entries.isEmpty())
+        assertEquals(1, joined.problems.size)
+        assertEquals("Subject looks like two lessons joined", joined.problems.first().reason)
+
+        val slashInSubject = parseCell("Ben-1/2 X-A (2-3)", period = 3, teacher = "T6")
+        assertTrue(slashInSubject.entries.isEmpty())
+        assertEquals(1, slashInSubject.problems.size)
+        assertEquals("Subject looks like two lessons joined", slashInSubject.problems.first().reason)
+
+        val bracketInSubject = parseCell("Math (1) X-A (2-3)", period = 3, teacher = "T6")
+        assertTrue(bracketInSubject.entries.isEmpty())
+        assertEquals(1, bracketInSubject.problems.size)
+        assertEquals("Subject looks like two lessons joined", bracketInSubject.problems.first().reason)
+    }
+
+    @Test
+    fun missingSubjectWithNothingEarlierIsRejected() {
+        val missing = parseCell("X-A (2-6)", period = 4, teacher = "T7")
+        assertTrue(missing.entries.isEmpty())
+        assertEquals(1, missing.problems.size)
+        assertEquals("Missing subject", missing.problems.first().reason)
     }
 }

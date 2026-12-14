@@ -102,7 +102,7 @@ fun TeacherStatistics(entries: List<RoutineEntry>) {
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                     contentDescription = if (expanded) strings.collapseDesc else strings.expandDesc,
                     tint = MaterialTheme.colorScheme.primary
                 )

@@ -47,13 +47,13 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import android.content.Context
 import com.abutorab.routine.data.RoutineEntry
-import com.abutorab.routine.ui.RefreshOutcome
 import com.abutorab.routine.ui.RefreshStatus
 import com.abutorab.routine.ui.RoutineUiState
 import com.abutorab.routine.ui.RoutineViewModel
 import com.abutorab.routine.ui.SearchMode
 import com.abutorab.routine.ui.theme.MyApplicationTheme
 import java.util.Calendar
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -75,7 +75,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.Nightlight
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Schedule
 
@@ -155,8 +154,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         
         lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                viewModel.pollDataUpdates()
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.onAppEntered()
+                try {
+                    awaitCancellation()
+                } finally {
+                    viewModel.onAppLeft()
+                }
             }
         }
 
@@ -175,17 +179,14 @@ class MainActivity : ComponentActivity() {
             val isDark = darkTheme ?: androidx.compose.foundation.isSystemInDarkTheme()
             CompositionLocalProvider(LocalLanguage provides language) {
                 MyApplicationTheme(darkTheme = isDark) {
-                    val snackbarHostState = remember { SnackbarHostState() }
                     Scaffold(
-                        modifier = Modifier.fillMaxSize(),
-                        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+                        modifier = Modifier.fillMaxSize()
                     ) { innerPadding ->
                         RoutineApp(
                             viewModel = viewModel,
                             isDarkTheme = isDark,
                             onThemeToggle = { darkTheme = !isDark },
                             onLanguageToggle = onLanguageToggle,
-                            snackbarHostState = snackbarHostState,
                             modifier = Modifier.padding(innerPadding)
                         )
                     }
@@ -202,32 +203,16 @@ fun RoutineApp(
     isDarkTheme: Boolean,
     onThemeToggle: () -> Unit,
     onLanguageToggle: () -> Unit,
-    snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier
 ) {
     val language = LocalLanguage.current
     val strings = appStrings(language)
     val bnLineHeight = if (language == Language.BN) 1.45.em else TextUnit.Unspecified
-    val currentLanguage by rememberUpdatedState(language)
 
     val uiState by viewModel.uiState.collectAsState()
     val searchMode by viewModel.searchMode.collectAsState()
     val selectedQuery by viewModel.selectedQuery.collectAsState()
     val refreshStatus by viewModel.refreshStatus.collectAsState()
-
-    LaunchedEffect(viewModel, snackbarHostState) {
-        viewModel.refreshOutcomes.collect { outcome ->
-            val activeStrings = appStrings(currentLanguage)
-            val message = when (outcome) {
-                is RefreshOutcome.Updated -> activeStrings.snackbarUpdated
-                is RefreshOutcome.UpToDate -> activeStrings.snackbarUpToDate
-                is RefreshOutcome.NoNetwork -> activeStrings.snackbarFailed(activeStrings.reasonNoNetwork)
-                is RefreshOutcome.Failed -> activeStrings.snackbarFailed(formatShortReason(outcome.reason, activeStrings))
-            }
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(message)
-        }
-    }
 
     var previousMode by rememberSaveable { mutableStateOf<String?>(null) }
     var previousQuery by rememberSaveable { mutableStateOf<String?>(null) }
@@ -258,8 +243,6 @@ fun RoutineApp(
             isDarkTheme = isDarkTheme,
             onThemeToggle = onThemeToggle,
             onLanguageToggle = onLanguageToggle,
-            isRefreshing = refreshStatus.isRefreshing,
-            onRefreshClick = { viewModel.refreshRoutine() },
             modifier = Modifier.padding(bottom = 6.dp)
         )
 
@@ -293,20 +276,32 @@ fun RoutineApp(
         }
 
         when (val state = uiState) {
-            is RoutineUiState.Loading -> {
+            is RoutineUiState.Loading, is RoutineUiState.Error -> {
                 CircularProgressIndicator(modifier = Modifier.padding(top = 48.dp))
-                Text(strings.loadingSchedule, lineHeight = bnLineHeight, modifier = Modifier.padding(top = 16.dp))
-            }
-            is RoutineUiState.Error -> {
                 Text(
-                    text = if (language == Language.BN) strings.loadScheduleError else state.message,
-                    color = MaterialTheme.colorScheme.error,
+                    text = formatWaitingHeadline(
+                        lastRefreshFailed = refreshStatus.lastRefreshFailed,
+                        failure = refreshStatus.failure,
+                        isOffline = refreshStatus.isOffline,
+                        language = language
+                    ),
                     lineHeight = bnLineHeight,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(top = 48.dp)
+                    modifier = Modifier.padding(top = 16.dp, start = 16.dp, end = 16.dp)
                 )
-                Button(onClick = { viewModel.loadData() }, modifier = Modifier.padding(top = 16.dp)) {
-                    Text(strings.retry, lineHeight = bnLineHeight)
+                val serverReason = if (refreshStatus.lastRefreshFailed && !refreshStatus.isOffline) {
+                    formatShortReason(refreshStatus.lastErrorReason)
+                } else {
+                    ""
+                }
+                if (serverReason.isNotEmpty()) {
+                    Text(
+                        text = serverReason,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 8.dp, start = 16.dp, end = 16.dp)
+                    )
                 }
             }
             is RoutineUiState.Success -> {
@@ -318,7 +313,7 @@ fun RoutineApp(
                             mutableStateOf(if (currentDay in 2..6) currentDay else 2)
                         }
                         var selectedPeriod by rememberSaveable {
-                            mutableStateOf(getCurrentPeriodNum().takeIf { it != -1 } ?: 1)
+                            mutableStateOf(getInitialPeriodNum())
                         }
                         val periodListState = androidx.compose.foundation.lazy.rememberLazyListState()
                         
@@ -687,11 +682,11 @@ fun RoutineTableWrapper(
     val strings = appStrings(language)
     val bnLineHeight = if (language == Language.BN) 1.45.em else TextUnit.Unspecified
 
-    if (popupInfo != null) {
+    popupInfo?.let { info ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { popupInfo = null },
             title = {
-                val names = popupInfo!!.classNames
+                val names = info.classNames
                 Text(
                     text = if (names.size == 1) {
                         strings.popupSingleClassTitle(displayClass(names.first(), language))
@@ -703,7 +698,6 @@ fun RoutineTableWrapper(
             },
             text = {
                 Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                    val info = popupInfo!!
                     info.classNames.forEach { className ->
                         val prevPeriod = if (info.period == 1 || info.period == 5) null else info.period - 1
                         val nextPeriod = if (info.period == 4 || info.period == 7) null else info.period + 1
@@ -1497,9 +1491,9 @@ fun getCellText(
     }
 }
 
-private fun formatShortReason(reason: String?, strings: AppStrings): String {
+private fun formatShortReason(reason: String?): String {
     val clean = reason?.lineSequence()?.firstOrNull()?.trim().orEmpty()
-    if (clean.isEmpty()) return strings.reasonUnknown
+    if (clean.isEmpty()) return ""
     return if (clean.length > 60) clean.take(57) + "..." else clean
 }
 
@@ -1509,30 +1503,28 @@ fun RoutineStatusLine(
     modifier: Modifier = Modifier
 ) {
     val language = LocalLanguage.current
-    val strings = appStrings(language)
-    val statusText = remember(refreshStatus.lastUpdatedMillis, refreshStatus.lastRefreshFailed, language) {
-        if (refreshStatus.lastUpdatedMillis == 0L) {
-            if (refreshStatus.lastRefreshFailed) {
-                strings.statusNeverUpdatedOffline
-            } else {
-                strings.statusNeverUpdated
-            }
-        } else {
-            val formattedTime = formatStatusTimestamp(refreshStatus.lastUpdatedMillis, language)
-            if (refreshStatus.lastRefreshFailed) {
-                strings.statusUpdatedOffline(formattedTime)
-            } else {
-                strings.statusUpdated(formattedTime)
-            }
-        }
+    val statusText = remember(
+        refreshStatus.lastUpdatedMillis,
+        refreshStatus.lastRefreshFailed,
+        refreshStatus.failure,
+        refreshStatus.isOffline,
+        language
+    ) {
+        formatStatusLine(
+            lastUpdatedMillis = refreshStatus.lastUpdatedMillis,
+            lastRefreshFailed = refreshStatus.lastRefreshFailed,
+            failure = refreshStatus.failure,
+            isOffline = refreshStatus.isOffline,
+            language = language
+        )
     }
 
     Text(
         text = statusText,
         fontSize = 12.sp,
-        lineHeight = if (language == Language.BN) (12 * 1.45f).sp else TextUnit.Unspecified,
-        maxLines = if (language == Language.BN) Int.MAX_VALUE else 1,
-        overflow = if (language == Language.BN) TextOverflow.Clip else TextOverflow.Ellipsis,
+        lineHeight = if (language == Language.BN) (12 * 1.45f).sp else 16.sp,
+        maxLines = if (language == Language.BN) Int.MAX_VALUE else 2,
+        overflow = TextOverflow.Clip,
         textAlign = TextAlign.Center,
         color = if (refreshStatus.lastRefreshFailed) {
             MaterialTheme.colorScheme.error
@@ -1616,8 +1608,6 @@ fun HeaderComponent(
     isDarkTheme: Boolean,
     onThemeToggle: () -> Unit,
     onLanguageToggle: () -> Unit,
-    isRefreshing: Boolean,
-    onRefreshClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val language = LocalLanguage.current
@@ -1645,26 +1635,6 @@ fun HeaderComponent(
                     .padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                androidx.compose.material3.IconButton(
-                    onClick = onRefreshClick,
-                    enabled = !isRefreshing,
-                    modifier = Modifier.testTag("refresh_button")
-                ) {
-                    if (isRefreshing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF2C3E50)
-                        )
-                    } else {
-                        androidx.compose.material3.Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = strings.refreshContentDesc,
-                            tint = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF2C3E50)
-                        )
-                    }
-                }
-
                 LanguageTogglePill(
                     language = language,
                     onToggle = onLanguageToggle,

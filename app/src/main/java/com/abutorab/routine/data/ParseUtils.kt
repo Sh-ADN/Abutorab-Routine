@@ -87,11 +87,17 @@ fun parseDayRanges(rangeStr: String): List<Int> {
     return parseDayRangesWithProblems(rangeStr).days
 }
 
-private fun extractClassName(str: String): Pair<String, String>? {
+private data class ExtractedClass(
+    val className: String,
+    val subjectPart: String,
+    val fromRegexOnly: Boolean
+)
+
+private fun extractClassName(str: String): ExtractedClass? {
     for (c in VALID_CLASSES) {
         if (str == c || (str.endsWith(c) && str.length > c.length && str[str.length - c.length - 1].isWhitespace())) {
             val subjectPart = str.substring(0, str.length - c.length).trim()
-            return c to subjectPart
+            return ExtractedClass(c, subjectPart, fromRegexOnly = false)
         }
     }
 
@@ -99,11 +105,14 @@ private fun extractClassName(str: String): Pair<String, String>? {
     val trailingToken = if (lastWsIdx == -1) str else str.substring(lastWsIdx + 1)
     if (CLASS_TOKEN_REGEX.matches(trailingToken)) {
         val subjectPart = str.substring(0, str.length - trailingToken.length).trim()
-        return trailingToken to subjectPart
+        return ExtractedClass(trailingToken, subjectPart, fromRegexOnly = true)
     }
 
     return null
 }
+
+private fun subjectHasJoinedLessonChars(subject: String): Boolean =
+    subject.any { it == ',' || it == '(' || it == ')' || it == '[' || it == ']' || it == '/' }
 
 fun parseCell(cell: String, period: Int, teacher: String): ParseResult {
     val trimmedCell = cell.trim()
@@ -142,20 +151,45 @@ fun parseCell(cell: String, period: Int, teacher: String): ParseResult {
                 if (extracted == null) {
                     problems.add(ParseProblem(teacher, period, originalPiece, "Unrecognized class in '$originalPiece'"))
                 } else {
-                    val (className, remainingSubject) = extracted
-                    val subject = if (remainingSubject.isNotEmpty()) {
-                        lastSubject = remainingSubject
-                        remainingSubject
+                    val (className, remainingSubject, fromRegexOnly) = extracted
+                    if (subjectHasJoinedLessonChars(remainingSubject)) {
+                        problems.add(
+                            ParseProblem(
+                                teacher,
+                                period,
+                                originalPiece,
+                                "Subject looks like two lessons joined"
+                            )
+                        )
                     } else {
-                        lastSubject
-                    }
+                        val subject = if (remainingSubject.isNotEmpty()) {
+                            lastSubject = remainingSubject
+                            remainingSubject
+                        } else {
+                            lastSubject
+                        }
 
-                    val dayResult = parseDayRangesWithProblems(daysRange)
-                    for (reason in dayResult.problems) {
-                        problems.add(ParseProblem(teacher, period, originalPiece, reason))
-                    }
-                    for (day in dayResult.days) {
-                        results.add(RoutineEntry(day, className, period, subject, teacher))
+                        if (subject.isEmpty()) {
+                            problems.add(ParseProblem(teacher, period, originalPiece, "Missing subject"))
+                        } else {
+                            if (fromRegexOnly) {
+                                problems.add(
+                                    ParseProblem(
+                                        teacher,
+                                        period,
+                                        originalPiece,
+                                        "New class $className recognised"
+                                    )
+                                )
+                            }
+                            val dayResult = parseDayRangesWithProblems(daysRange)
+                            for (reason in dayResult.problems) {
+                                problems.add(ParseProblem(teacher, period, originalPiece, reason))
+                            }
+                            for (day in dayResult.days) {
+                                results.add(RoutineEntry(day, className, period, subject, teacher))
+                            }
+                        }
                     }
                 }
             }

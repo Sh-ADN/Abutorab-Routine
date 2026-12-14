@@ -1,6 +1,7 @@
 package com.abutorab.routine
 
 import androidx.compose.runtime.compositionLocalOf
+import com.abutorab.routine.data.FetchFailure
 import java.util.Calendar
 import java.util.Locale
 
@@ -21,22 +22,21 @@ data class AppStrings(
     val schoolLocation: String,
     val welcomeSubtitle: String,
     val schoolLogoDesc: String,
-    val refreshContentDesc: String,
     val switchToLightThemeDesc: String,
     val switchToDarkThemeDesc: String,
     val languageToggleDesc: String,
     val statusNeverUpdated: String,
     val statusNeverUpdatedOffline: String,
-    val snackbarUpdated: String,
-    val snackbarUpToDate: String,
-    val reasonNoNetwork: String,
-    val reasonUnknown: String,
+    val statusNeverUpdatedServer: String,
+    val statusNeverUpdatedBadData: String,
+    val statusNeverUpdatedRejected: String,
     val modeByTeacher: String,
     val modeByClass: String,
     val modeByPeriod: String,
-    val loadingSchedule: String,
-    val loadScheduleError: String,
-    val retry: String,
+    val waitingForInternet: String,
+    val waitingServerProblem: String,
+    val waitingDataProblem: String,
+    val waitingUnverified: String,
     val noScheduleFound: String,
     val noClassesScheduled: String,
     val selectTeacherHint: String,
@@ -67,7 +67,9 @@ data class AppStrings(
     val statLeastBusyWeekday: String,
     val statusUpdated: (String) -> String,
     val statusUpdatedOffline: (String) -> String,
-    val snackbarFailed: (String) -> String,
+    val statusUpdatedServer: (String) -> String,
+    val statusUpdatedBadData: (String) -> String,
+    val statusUpdatedRejected: (String) -> String,
     val classScheduleTitle: (String) -> String,
     val teacherRoutineTitle: (String) -> String,
     val minutesLeft: (Int) -> String,
@@ -82,22 +84,21 @@ private val EN_STRINGS = AppStrings(
     schoolLocation = "Mirsarai, Chattogram",
     welcomeSubtitle = "Welcome to the Official Routine Portal. Stay updated with your daily class schedules seamlessly.",
     schoolLogoDesc = "School Logo",
-    refreshContentDesc = "Refresh routine",
     switchToLightThemeDesc = "Switch to Light Theme",
     switchToDarkThemeDesc = "Switch to Dark Theme",
     languageToggleDesc = "Switch language to Bengali",
     statusNeverUpdated = "Saved data - not yet refreshed",
-    statusNeverUpdatedOffline = "Saved data - Offline, showing saved routine",
-    snackbarUpdated = "Routine updated",
-    snackbarUpToDate = "Already up to date",
-    reasonNoNetwork = "No internet connection",
-    reasonUnknown = "Unknown error",
+    statusNeverUpdatedOffline = "Offline - waiting for internet",
+    statusNeverUpdatedServer = "Server problem - retrying...",
+    statusNeverUpdatedBadData = "Data problem - couldn't load routine",
+    statusNeverUpdatedRejected = "New routine could not be verified",
     modeByTeacher = "👤 By Teacher",
     modeByClass = "🏫 By Class",
     modeByPeriod = "🕐 By Period",
-    loadingSchedule = "Loading Schedule...",
-    loadScheduleError = "Failed to load schedule. Please try again.",
-    retry = "Retry",
+    waitingForInternet = "Waiting for internet - the routine will load automatically",
+    waitingServerProblem = "Server problem - retrying automatically...",
+    waitingDataProblem = "Data problem - retrying automatically...",
+    waitingUnverified = "New routine could not be verified - retrying automatically...",
     noScheduleFound = "No schedule found",
     noClassesScheduled = "No classes scheduled.",
     selectTeacherHint = "Select a teacher...",
@@ -128,7 +129,9 @@ private val EN_STRINGS = AppStrings(
     statLeastBusyWeekday = "🚶 Least Busy Weekday:",
     statusUpdated = { timeText -> "Updated $timeText" },
     statusUpdatedOffline = { timeText -> "Updated $timeText - Offline, showing saved routine" },
-    snackbarFailed = { reason -> "Couldn't refresh: $reason" },
+    statusUpdatedServer = { timeText -> "Updated $timeText - Server problem, retrying..." },
+    statusUpdatedBadData = { timeText -> "Updated $timeText - Data problem, showing saved routine" },
+    statusUpdatedRejected = { timeText -> "New routine could not be verified, showing routine from $timeText" },
     classScheduleTitle = { cls -> "Class $cls's Schedule" },
     teacherRoutineTitle = { teacher -> "$teacher's Class Routine" },
     minutesLeft = { mins -> "$mins min left" },
@@ -143,22 +146,21 @@ private val BN_STRINGS = AppStrings(
     schoolLocation = "মিরসরাই, চট্টগ্রাম",
     welcomeSubtitle = "আমাদের অফিসিয়াল রুটিন পোর্টালে স্বাগতম। প্রতিদিনের ক্লাসের সময়সূচি সম্পর্কে থাকুন সর্বদা হালনাগাদ।",
     schoolLogoDesc = "বিদ্যালয়ের লোগো",
-    refreshContentDesc = "রুটিন রিফ্রেশ করুন",
     switchToLightThemeDesc = "লাইট থিমে পরিবর্তন করুন",
     switchToDarkThemeDesc = "ডার্ক থিমে পরিবর্তন করুন",
     languageToggleDesc = "ভাষা ইংরেজিতে পরিবর্তন করুন",
     statusNeverUpdated = "সংরক্ষিত তথ্য - এখনও রিফ্রেশ হয়নি",
-    statusNeverUpdatedOffline = "সংরক্ষিত তথ্য - অফলাইন, সংরক্ষিত রুটিন দেখানো হচ্ছে",
-    snackbarUpdated = "রুটিন আপডেট হয়েছে",
-    snackbarUpToDate = "রুটিন আগেই আপডেট আছে",
-    reasonNoNetwork = "ইন্টারনেট সংযোগ নেই",
-    reasonUnknown = "অজানা ত্রুটি",
+    statusNeverUpdatedOffline = "অফলাইন - ইন্টারনেটের জন্য অপেক্ষা করা হচ্ছে",
+    statusNeverUpdatedServer = "সার্ভার সমস্যা - আবার চেষ্টা করা হচ্ছে...",
+    statusNeverUpdatedBadData = "তথ্যে সমস্যা - রুটিন লোড করা যায়নি",
+    statusNeverUpdatedRejected = "নতুন রুটিন যাচাই করা যায়নি",
     modeByTeacher = "👤 শিক্ষক অনুযায়ী",
     modeByClass = "🏫 শ্রেণি অনুযায়ী",
     modeByPeriod = "🕐 পিরিয়ড অনুযায়ী",
-    loadingSchedule = "রুটিন লোড হচ্ছে...",
-    loadScheduleError = "রুটিন লোড করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
-    retry = "আবার চেষ্টা করুন",
+    waitingForInternet = "ইন্টারনেটের জন্য অপেক্ষা করা হচ্ছে - রুটিন স্বয়ংক্রিয়ভাবে লোড হবে",
+    waitingServerProblem = "সার্ভার সমস্যা - স্বয়ংক্রিয়ভাবে আবার চেষ্টা করা হচ্ছে...",
+    waitingDataProblem = "তথ্যে সমস্যা - স্বয়ংক্রিয়ভাবে আবার চেষ্টা করা হচ্ছে...",
+    waitingUnverified = "নতুন রুটিন যাচাই করা যায়নি - স্বয়ংক্রিয়ভাবে আবার চেষ্টা করা হচ্ছে...",
     noScheduleFound = "কোনো ক্লাস পাওয়া যায়নি",
     noClassesScheduled = "কোনো ক্লাস নির্ধারিত নেই।",
     selectTeacherHint = "শিক্ষক নির্বাচন করুন...",
@@ -189,7 +191,9 @@ private val BN_STRINGS = AppStrings(
     statLeastBusyWeekday = "🚶 সবচেয়ে কম ব্যস্ত দিন:",
     statusUpdated = { timeText -> "আপডেট হয়েছে $timeText" },
     statusUpdatedOffline = { timeText -> "আপডেট হয়েছে $timeText - অফলাইন, সংরক্ষিত রুটিন দেখানো হচ্ছে" },
-    snackbarFailed = { reason -> "রিফ্রেশ করা যায়নি: $reason" },
+    statusUpdatedServer = { timeText -> "আপডেট হয়েছে $timeText - সার্ভার সমস্যা, আবার চেষ্টা করা হচ্ছে..." },
+    statusUpdatedBadData = { timeText -> "আপডেট হয়েছে $timeText - তথ্যে সমস্যা, সংরক্ষিত রুটিন দেখানো হচ্ছে" },
+    statusUpdatedRejected = { timeText -> "নতুন রুটিন যাচাই করা যায়নি, $timeText-এর রুটিন দেখানো হচ্ছে" },
     classScheduleTitle = { cls -> "শ্রেণি $cls-এর রুটিন" },
     teacherRoutineTitle = { teacher -> "$teacher-এর ক্লাস রুটিন" },
     minutesLeft = { mins -> "${toBengaliDigits(mins.toString())} মিনিট বাকি" },
@@ -205,6 +209,57 @@ private val BN_STRINGS = AppStrings(
 
 fun appStrings(language: Language): AppStrings =
     if (language == Language.BN) BN_STRINGS else EN_STRINGS
+
+fun formatStatusLine(
+    lastUpdatedMillis: Long,
+    lastRefreshFailed: Boolean,
+    failure: FetchFailure?,
+    isOffline: Boolean,
+    language: Language
+): String {
+    val strings = appStrings(language)
+    if (!lastRefreshFailed) {
+        return if (lastUpdatedMillis == 0L) {
+            strings.statusNeverUpdated
+        } else {
+            strings.statusUpdated(formatStatusTimestamp(lastUpdatedMillis, language))
+        }
+    }
+    val resolvedFailure = failure ?: if (isOffline) FetchFailure.NoNetwork else FetchFailure.Server(0)
+    return if (lastUpdatedMillis == 0L) {
+        when (resolvedFailure) {
+            is FetchFailure.NoNetwork -> strings.statusNeverUpdatedOffline
+            is FetchFailure.Server -> strings.statusNeverUpdatedServer
+            is FetchFailure.BadData -> strings.statusNeverUpdatedBadData
+            is FetchFailure.Rejected -> strings.statusNeverUpdatedRejected
+        }
+    } else {
+        val formattedTime = formatStatusTimestamp(lastUpdatedMillis, language)
+        when (resolvedFailure) {
+            is FetchFailure.NoNetwork -> strings.statusUpdatedOffline(formattedTime)
+            is FetchFailure.Server -> strings.statusUpdatedServer(formattedTime)
+            is FetchFailure.BadData -> strings.statusUpdatedBadData(formattedTime)
+            is FetchFailure.Rejected -> strings.statusUpdatedRejected(formattedTime)
+        }
+    }
+}
+
+fun formatWaitingHeadline(
+    lastRefreshFailed: Boolean,
+    failure: FetchFailure?,
+    isOffline: Boolean,
+    language: Language
+): String {
+    val strings = appStrings(language)
+    if (!lastRefreshFailed) return strings.waitingForInternet
+    val resolvedFailure = failure ?: if (isOffline) FetchFailure.NoNetwork else FetchFailure.Server(0)
+    return when (resolvedFailure) {
+        is FetchFailure.NoNetwork -> strings.waitingForInternet
+        is FetchFailure.Server -> strings.waitingServerProblem
+        is FetchFailure.BadData -> strings.waitingDataProblem
+        is FetchFailure.Rejected -> strings.waitingUnverified
+    }
+}
 
 private val BENGALI_DIGITS = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
 
