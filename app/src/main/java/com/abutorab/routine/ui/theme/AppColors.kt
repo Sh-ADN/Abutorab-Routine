@@ -4,140 +4,68 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
-val BrandPrimary = Color(0xFF4F46E5)
-val BrandOnPrimary = Color(0xFFFFFFFF)
-
-val LightBackground = Color(0xFFF8FAFC)
-val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFF1F5F9)
-val LightOutline = Color(0xFFE2E8F0)
-val LightOnSurface = Color(0xFF0F172A)
-val LightOnSurfaceVariant = Color(0xFF64748B)
-val LightError = Color(0xFFDC2626)
-val LightPrimaryContainer = Color(0xFFE0E7FF)
-val LightOnPrimaryContainer = Color(0xFF1E1B4B)
-val LightSecondaryContainer = Color(0xFFE0E7FF)
-val LightOnSecondaryContainer = Color(0xFF312E81)
-
-val DarkBackground = Color(0xFF020617)
-val DarkSurface = Color(0xFF0F172A)
-val DarkSurfaceVariant = Color(0xFF1E293B)
-val DarkOutline = Color(0xFF334155)
-val DarkOnSurface = Color(0xFFF1F5F9)
-val DarkOnSurfaceVariant = Color(0xFF94A3B8)
-val DarkError = Color(0xFFF87171)
-val DarkPrimaryContainer = Color(0xFF312E81)
-val DarkOnPrimaryContainer = Color(0xFFE0E7FF)
-val DarkSecondaryContainer = Color(0xFF312E81)
-val DarkOnSecondaryContainer = Color(0xFFE0E7FF)
-
-val HeaderGradientColors = listOf(
-    Color(0xFF1E3A8A),
-    Color(0xFF312E81),
-    Color(0xFF0F172A)
-)
-val HeaderBorderColor = Color(0xFF334155).copy(alpha = 0.5f)
-val HeaderSubtitleColor = Color(0xFFBFDBFE)
-val HeaderBodyColor = Color(0xFFCBD5E1)
-
 @Immutable
 data class AppColors(
-    val headerGradient: List<Color>,
-    val headerBorder: Color,
-    val headerTitle: Color,
-    val headerSubtitle: Color,
-    val headerBody: Color,
-    val headerChipBg: Color,
-    val headerLogoBg: Color,
-    val pillActiveBg: Color,
-    val pillActiveText: Color,
-    val pillInactiveText: Color,
-    val headingAccent: Color,
-    val teacherText: Color,
-    val tableHeaderBg: Color,
-    val tableActiveHeaderBg: Color,
-    val tableBreakHeaderBg: Color,
-    val tableDayCellBg: Color,
-    val tableDayCellText: Color,
-    val tableActiveDayBg: Color,
-    val tableCellBg: Color,
-    val tableActiveCellBg: Color,
-    val tableActiveCellRing: Color,
-    val tableActiveCellText: Color,
-    val tableEmptyDash: Color,
-    val tableBorder: Color,
-    val tiffinBg: Color,
-    val tiffinActiveBg: Color,
-    val tiffinText: Color,
-    val minLeftPillBg: Color,
-    val minLeftPillText: Color,
-    val headerSunTint: Color
+    val page: Color,
+    val surface: Color,
+    val raised: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val border: Color,
+    val borderStrong: Color,
+    val primary: Color,
+    val primaryDeep: Color,
+    val accent: Color,
+    val accentText: Color,
+    val success: Color,
+    val danger: Color,
+    val focus: Color,
+    val tableHeader: Color,
+    val tableHeaderActive: Color,
+    val breakSurface: Color,
+    val dayColumn: Color
 )
 
 val LightAppColors = AppColors(
-    headerGradient = HeaderGradientColors,
-    headerBorder = HeaderBorderColor,
-    headerTitle = Color.White,
-    headerSubtitle = HeaderSubtitleColor,
-    headerBody = HeaderBodyColor,
-    headerChipBg = Color.White.copy(alpha = 0.12f),
-    headerLogoBg = Color.White.copy(alpha = 0.10f),
-    pillActiveBg = Color.White,
-    pillActiveText = Color(0xFF1E3A8A),
-    pillInactiveText = Color.White,
-    headingAccent = Color(0xFF4338CA),
-    teacherText = Color(0xFF2563EB),
-    tableHeaderBg = Color(0xFF34495E),
-    tableActiveHeaderBg = Color(0xFF2471A3),
-    tableBreakHeaderBg = Color(0xFFC0392B),
-    tableDayCellBg = Color(0xFFDFE4E8),
-    tableDayCellText = Color(0xFF1E293B),
-    tableActiveDayBg = Color(0xFFC6E0F5),
-    tableCellBg = Color(0xFFFFFFFF),
-    tableActiveCellBg = Color(0xFFEAF2F8),
-    tableActiveCellRing = Color(0xFF2471A3),
-    tableActiveCellText = Color(0xFF1A5F8F),
-    tableEmptyDash = Color(0xFFCBD5E1),
-    tableBorder = Color(0xFFCBD5E1),
-    tiffinBg = Color(0xFFFFF0E6),
-    tiffinActiveBg = Color(0xFFFFD1AA),
-    tiffinText = Color(0xFFA0481A),
-    minLeftPillBg = Color(0xFFFFE4E6),
-    minLeftPillText = Color(0xFFBE123C),
-    headerSunTint = Color(0xFFFFC107)
+    page = Color(0xFFF5F7F9),
+    surface = Color(0xFFFFFFFF),
+    raised = Color(0xFFF0F3F6),
+    textPrimary = Color(0xFF18212B),
+    textSecondary = Color(0xFF5A6776),
+    border = Color(0xFFDCE3E9),
+    borderStrong = Color(0xFF758494),
+    primary = Color(0xFF183650),
+    primaryDeep = Color(0xFF10283D),
+    accent = Color(0xFFA9854A),
+    accentText = Color(0xFF7A5C1E),
+    success = Color(0xFF276749),
+    danger = Color(0xFFB44B43),
+    focus = Color(0xFF2B6CB0),
+    tableHeader = Color(0xFF183650),
+    tableHeaderActive = Color(0xFF2B5278),
+    breakSurface = Color(0xFFF6F0E7),
+    dayColumn = Color(0xFFEAEFF3)
 )
 
 val DarkAppColors = AppColors(
-    headerGradient = HeaderGradientColors,
-    headerBorder = HeaderBorderColor,
-    headerTitle = Color.White,
-    headerSubtitle = HeaderSubtitleColor,
-    headerBody = HeaderBodyColor,
-    headerChipBg = Color.White.copy(alpha = 0.12f),
-    headerLogoBg = Color.White.copy(alpha = 0.10f),
-    pillActiveBg = Color.White,
-    pillActiveText = Color(0xFF1E3A8A),
-    pillInactiveText = Color.White,
-    headingAccent = Color(0xFF818CF8),
-    teacherText = Color(0xFF60A5FA),
-    tableHeaderBg = Color(0xFF34495E),
-    tableActiveHeaderBg = Color(0xFF2471A3),
-    tableBreakHeaderBg = Color(0xFFC0392B),
-    tableDayCellBg = Color(0xFF1E293B),
-    tableDayCellText = Color(0xFFE2E8F0),
-    tableActiveDayBg = Color(0xFF1E3A8A).copy(alpha = 0.60f),
-    tableCellBg = Color(0xFF0F172A),
-    tableActiveCellBg = Color(0xFF172554),
-    tableActiveCellRing = Color(0xFF60A5FA),
-    tableActiveCellText = Color(0xFF93C5FD),
-    tableEmptyDash = Color(0xFF475569),
-    tableBorder = Color(0xFF334155),
-    tiffinBg = Color(0xFF431407).copy(alpha = 0.30f),
-    tiffinActiveBg = Color(0xFF7C2D12).copy(alpha = 0.55f),
-    tiffinText = Color(0xFFFFA07A),
-    minLeftPillBg = Color(0xFF4C0519),
-    minLeftPillText = Color(0xFFFECDD3),
-    headerSunTint = Color(0xFFFFC107)
+    page = Color(0xFF0F172A),
+    surface = Color(0xFF151E2E),
+    raised = Color(0xFF1E293B),
+    textPrimary = Color(0xFFF0F4F8),
+    textSecondary = Color(0xFFA9B5C3),
+    border = Color(0xFF304052),
+    borderStrong = Color(0xFF62788F),
+    primary = Color(0xFFA9C3DD),
+    primaryDeep = Color(0xFF101B2B),
+    accent = Color(0xFFD0AD72),
+    accentText = Color(0xFFD0AD72),
+    success = Color(0xFF68D391),
+    danger = Color(0xFFE18A80),
+    focus = Color(0xFF63B3ED),
+    tableHeader = Color(0xFF20364D),
+    tableHeaderActive = Color(0xFF2F4F72),
+    breakSurface = Color(0xFF30271E),
+    dayColumn = Color(0xFF1B2638)
 )
 
 val LocalAppColors = staticCompositionLocalOf { LightAppColors }
