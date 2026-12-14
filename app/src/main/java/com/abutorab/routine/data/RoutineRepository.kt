@@ -11,9 +11,6 @@ import com.squareup.moshi.JsonEncodingException
 import com.squareup.moshi.Moshi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -375,36 +372,6 @@ class RoutineRepository internal constructor(
     suspend fun fetchFreshData(): List<RoutineEntry>? = withContext(Dispatchers.IO) {
         fetchValidateAndStore().getOrNull()
     }
-
-    fun getRoutine(): Flow<List<RoutineEntry>> = flow {
-        var hasCache = false
-        val cacheJson = prefs.getString(KEY_CACHED_RESPONSE, null)
-        if (cacheJson != null) {
-            try {
-                val adapter = RetrofitClient.moshi.adapter(DatabaseResponse::class.java)
-                val response = adapter.fromJson(cacheJson)
-                if (response != null) {
-                    val parseResult = parseResponse(response)
-                    allTeachers = response.teachers
-                    commitParseProblems(parseResult.problems)
-                    emit(parseResult.entries)
-                    hasCache = true
-                }
-            } catch (e: Exception) {
-                logWarning("Failed to parse cached routine", e)
-            }
-        }
-
-        fetchValidateAndStore()
-            .onSuccess { parsedEntries ->
-                emit(parsedEntries)
-            }
-            .onFailure { error ->
-                if (!hasCache) {
-                    throw error
-                }
-            }
-    }.flowOn(Dispatchers.IO)
 
     companion object {
         private const val TAG = "RoutineRepository"

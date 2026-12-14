@@ -42,10 +42,10 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.hoverable
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import android.content.Context
+import com.abutorab.routine.data.FetchFailure
 import com.abutorab.routine.data.RoutineEntry
 import com.abutorab.routine.ui.RefreshStatus
 import com.abutorab.routine.ui.RoutineUiState
@@ -55,7 +55,9 @@ import com.abutorab.routine.ui.theme.MyApplicationTheme
 import java.util.Calendar
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withTimeoutOrNull
 
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
@@ -146,11 +148,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         var keepSplashScreen = true
+        installSplashScreen().setKeepOnScreenCondition { keepSplashScreen }
         lifecycleScope.launch {
-            delay(2000)
+            withTimeoutOrNull(1200L) {
+                viewModel.uiState.first { it !is RoutineUiState.Loading }
+            }
             keepSplashScreen = false
         }
-        installSplashScreen().setKeepOnScreenCondition { keepSplashScreen }
         super.onCreate(savedInstanceState)
         
         lifecycleScope.launch {
@@ -276,7 +280,7 @@ fun RoutineApp(
         }
 
         when (val state = uiState) {
-            is RoutineUiState.Loading, is RoutineUiState.Error -> {
+            is RoutineUiState.Loading -> {
                 CircularProgressIndicator(modifier = Modifier.padding(top = 48.dp))
                 Text(
                     text = formatWaitingHeadline(
@@ -1144,7 +1148,7 @@ fun RoutineTable(
 @Composable
 fun HeaderCell(text: String, width: androidx.compose.ui.unit.Dp, isTiffin: Boolean = false, isActive: Boolean = false, time: String? = null) {
     val baseBackgroundColor = when {
-        isActive && !isTiffin -> Color(0xFF3498DB) // Blue highlight for active period
+        isActive && !isTiffin -> Color(0xFF2471A3) // Blue highlight for active period
         isTiffin -> Color(0xFFE74C3C) // Red for break
         else -> Color(0xFF34495E) // Dark blue default
     }
@@ -1364,7 +1368,7 @@ fun Cell(text: String, width: androidx.compose.ui.unit.Dp, isDark: Boolean, heig
                         textAlign = TextAlign.Center,
                         style = if (isDark) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
                         fontWeight = if (isDark || isActive) FontWeight.Bold else FontWeight.Medium,
-                        color = if (isActive) Color(0xFF2980B9) else Color(0xFF333333),
+                        color = if (isActive) Color(0xFF1A5F8F) else Color(0xFF333333),
                         lineHeight = cellLineHeight,
                         maxLines = Int.MAX_VALUE,
                         softWrap = true
@@ -1384,7 +1388,7 @@ fun Cell(text: String, width: androidx.compose.ui.unit.Dp, isDark: Boolean, heig
                 Text(
                     text = strings.minutesLeft(remainingMins),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFE74C3C),
+                    color = Color(0xFFC0392B),
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     lineHeight = cellLineHeight
@@ -1442,7 +1446,7 @@ fun TiffinBreakCell(width: androidx.compose.ui.unit.Dp, totalHeight: androidx.co
             }
             Text(
                 text = strings.tiffinVerticalLabel,
-                color = Color(0xFFC06030),
+                color = Color(0xFFA0481A),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium,
                 letterSpacing = if (language == Language.BN) 0.sp else 2.sp,
@@ -1519,6 +1523,9 @@ fun RoutineStatusLine(
         )
     }
 
+    val isDataOrVerificationError = refreshStatus.lastRefreshFailed &&
+        (refreshStatus.failure is FetchFailure.BadData || refreshStatus.failure is FetchFailure.Rejected)
+
     Text(
         text = statusText,
         fontSize = 12.sp,
@@ -1526,7 +1533,7 @@ fun RoutineStatusLine(
         maxLines = if (language == Language.BN) Int.MAX_VALUE else 2,
         overflow = TextOverflow.Clip,
         textAlign = TextAlign.Center,
-        color = if (refreshStatus.lastRefreshFailed) {
+        color = if (isDataOrVerificationError) {
             MaterialTheme.colorScheme.error
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
@@ -1690,32 +1697,16 @@ fun HeaderComponent(
                             .padding(end = 12.dp)
                     )
                     val textColor = if (isDarkTheme) Color(0xFFE2E8F0) else Color(0xFF34495E)
-                    val defaultStyle = MaterialTheme.typography.headlineSmall
-                    val textStyle = androidx.compose.runtime.remember(language, defaultStyle) {
-                        androidx.compose.runtime.mutableStateOf(defaultStyle)
-                    }
-                    val readyToDraw = androidx.compose.runtime.remember(language) {
-                        androidx.compose.runtime.mutableStateOf(false)
-                    }
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = strings.schoolName,
-                            style = textStyle.value,
+                            style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             lineHeight = bnLineHeight,
-                            maxLines = 1,
-                            softWrap = false,
-                            onTextLayout = { textLayoutResult ->
-                                if (textLayoutResult.didOverflowWidth) {
-                                    textStyle.value = textStyle.value.copy(fontSize = textStyle.value.fontSize * 0.9f)
-                                } else {
-                                    readyToDraw.value = true
-                                }
-                            },
-                            modifier = Modifier.drawWithContent {
-                                if (readyToDraw.value) drawContent()
-                            },
+                            maxLines = 2,
+                            softWrap = true,
+                            overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center,
                             color = textColor
                         )

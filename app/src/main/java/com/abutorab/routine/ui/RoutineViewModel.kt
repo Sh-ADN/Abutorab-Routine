@@ -29,12 +29,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 sealed class RoutineUiState {
     object Loading : RoutineUiState()
     data class Success(val entries: List<RoutineEntry>) : RoutineUiState()
-    data class Error(val message: String) : RoutineUiState()
 }
 
 data class RefreshStatus(
     val lastUpdatedMillis: Long = 0L,
-    val isRefreshing: Boolean = false,
     val lastRefreshFailed: Boolean = false,
     val isOffline: Boolean = false,
     val lastErrorReason: String? = null,
@@ -43,6 +41,13 @@ data class RefreshStatus(
 
 enum class SearchMode {
     BY_CLASS, BY_TEACHER, BY_PERIOD
+}
+
+private val RETRY_DELAYS_MS = longArrayOf(3_000L, 6_000L, 12_000L, 24_000L, 30_000L)
+
+fun nextRetryDelayMillis(attemptIndex: Int): Long {
+    val idx = attemptIndex.coerceAtLeast(0).coerceAtMost(RETRY_DELAYS_MS.lastIndex)
+    return RETRY_DELAYS_MS[idx]
 }
 
 class RoutineViewModel(application: Application) : AndroidViewModel(application) {
@@ -146,11 +151,9 @@ class RoutineViewModel(application: Application) : AndroidViewModel(application)
         Log.d(SYNC_TAG, "sync started")
 
         syncJob = viewModelScope.launch {
-            val serverRetryDelaysMs = longArrayOf(3_000L, 6_000L, 12_000L, 24_000L, 30_000L)
             var serverAttemptIndex = 0
 
             while (currentCoroutineContext().isActive) {
-                _refreshStatus.update { it.copy(isRefreshing = true) }
                 val freshData = repository.fetchFreshData()
                 if (freshData != null) {
                     teachers = repository.allTeachers
@@ -163,7 +166,6 @@ class RoutineViewModel(application: Application) : AndroidViewModel(application)
                     _refreshStatus.update {
                         it.copy(
                             lastUpdatedMillis = repository.lastSuccessMillis(),
-                            isRefreshing = false,
                             lastRefreshFailed = false,
                             isOffline = false,
                             lastErrorReason = null,
@@ -181,12 +183,10 @@ class RoutineViewModel(application: Application) : AndroidViewModel(application)
                     FetchFailure.Server(0)
                 }
                 val reason = repository.lastFetchError ?: "Unknown error"
-                val isNoNetwork = failure is FetchFailure.NoNetwork || !connected
                 Log.d(SYNC_TAG, "attempt failed ($failure): $reason")
                 _refreshStatus.update {
                     it.copy(
                         lastUpdatedMillis = repository.lastSuccessMillis(),
-                        isRefreshing = false,
                         lastRefreshFailed = true,
                         isOffline = failure is FetchFailure.NoNetwork,
                         lastErrorReason = if (failure is FetchFailure.NoNetwork) null else reason,
@@ -194,12 +194,13 @@ class RoutineViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
 
-                if (isNoNetwork) {
+                if (!connected) {
                     withTimeoutOrNull(60_000L) {
                         networkAvailableFlow().first()
                     }
+                    delay(3_000L)
                 } else {
-                    val waitMs = serverRetryDelaysMs[minOf(serverAttemptIndex, serverRetryDelaysMs.lastIndex)]
+                    val waitMs = nextRetryDelayMillis(serverAttemptIndex)
                     serverAttemptIndex++
                     delay(waitMs)
                 }
@@ -210,7 +211,6 @@ class RoutineViewModel(application: Application) : AndroidViewModel(application)
     fun onAppLeft() {
         syncJob?.cancel()
         syncJob = null
-        _refreshStatus.update { it.copy(isRefreshing = false) }
     }
 
     fun setMode(mode: SearchMode) {
