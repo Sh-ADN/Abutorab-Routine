@@ -12,34 +12,41 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 
 suspend fun PointerInputScope.detectZoomPanFling(
+    canPan: () -> Boolean = { true },
     onGesture: (centroid: Offset, pan: Offset, zoom: Float) -> Unit,
     onFling: (velocity: androidx.compose.ui.unit.Velocity) -> Unit
 ) {
     awaitEachGesture {
         val velocityTracker = VelocityTracker()
+        var didTransform = false
         awaitFirstDown(requireUnconsumed = false)
-        
+
         do {
             val event = awaitPointerEvent()
-            
+            val pressedCount = event.changes.count { it.pressed }
             val zoomChange = event.calculateZoom()
             val panChange = event.calculatePan()
             val centroid = event.calculateCentroid(useCurrent = false)
-            
-            if (zoomChange != 1f || panChange != Offset.Zero) {
-                onGesture(centroid, panChange, zoomChange)
-            }
-            
-            event.changes.forEach { change ->
-                if (change.positionChange() != Offset.Zero) {
-                    change.consume()
+
+            val shouldHandle = didTransform || pressedCount > 1 || zoomChange != 1f || canPan()
+            if (shouldHandle) {
+                if (zoomChange != 1f || panChange != Offset.Zero) {
+                    didTransform = true
+                    onGesture(centroid, panChange, zoomChange)
                 }
-                // Track velocity
-                velocityTracker.addPointerInputChange(change)
+
+                event.changes.forEach { change ->
+                    if (change.positionChange() != Offset.Zero) {
+                        change.consume()
+                    }
+                    velocityTracker.addPointerInputChange(change)
+                }
             }
         } while (event.changes.any { it.pressed })
-        
-        val velocity = velocityTracker.calculateVelocity()
-        onFling(velocity)
+
+        if (didTransform) {
+            val velocity = velocityTracker.calculateVelocity()
+            onFling(velocity)
+        }
     }
 }

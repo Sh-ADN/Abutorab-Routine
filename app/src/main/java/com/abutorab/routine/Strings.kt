@@ -24,7 +24,11 @@ data class AppStrings(
     val schoolLogoDesc: String,
     val switchToLightThemeDesc: String,
     val switchToDarkThemeDesc: String,
+    val switchToLightModeDesc: String,
+    val switchToDarkModeDesc: String,
     val languageToggleDesc: String,
+    val languageEnglishDesc: String,
+    val languageBengaliDesc: String,
     val statusNeverUpdated: String,
     val statusNeverUpdatedOffline: String,
     val statusNeverUpdatedServer: String,
@@ -87,6 +91,7 @@ data class AppStrings(
     val statTotalClassesLabel: String,
     val statTotalTeachingHoursLabel: String,
     val statUniqueSubjectsLabel: String,
+    val statSubjectClassCombosLabel: String,
     val statUniqueClassesLabel: String,
     val statAverageClassesLabel: String,
     val statBusiestWeekdayLabel: String,
@@ -102,7 +107,9 @@ data class AppStrings(
     val popupSingleClassTitle: (String) -> String,
     val popupMultiClassTitle: (String) -> String,
     val teachingHoursValue: (Int, Int) -> String,
-    val weekdayClassesValue: (String, Int) -> String
+    val weekdayClassesValue: (String, Int) -> String,
+    val tableCellDescription: (String, String, String, String) -> String,
+    val tableEmptyCellDescription: (String, String) -> String
 )
 
 private val EN_STRINGS = AppStrings(
@@ -112,7 +119,11 @@ private val EN_STRINGS = AppStrings(
     schoolLogoDesc = "School Logo",
     switchToLightThemeDesc = "Switch to Light Theme",
     switchToDarkThemeDesc = "Switch to Dark Theme",
+    switchToLightModeDesc = "Switch to light mode",
+    switchToDarkModeDesc = "Switch to dark mode",
     languageToggleDesc = "Switch language to Bengali",
+    languageEnglishDesc = "English",
+    languageBengaliDesc = "Bengali",
     statusNeverUpdated = "Saved data - not yet refreshed",
     statusNeverUpdatedOffline = "Offline - waiting for internet",
     statusNeverUpdatedServer = "Server problem - retrying...",
@@ -175,6 +186,7 @@ private val EN_STRINGS = AppStrings(
     statTotalClassesLabel = "Total Classes",
     statTotalTeachingHoursLabel = "Teaching Hours",
     statUniqueSubjectsLabel = "Unique Subjects",
+    statSubjectClassCombosLabel = "Subject-class combinations",
     statUniqueClassesLabel = "Unique Classes",
     statAverageClassesLabel = "Daily Average",
     statBusiestWeekdayLabel = "Busiest Day",
@@ -190,7 +202,9 @@ private val EN_STRINGS = AppStrings(
     popupSingleClassTitle = { cls -> "Class $cls" },
     popupMultiClassTitle = { classes -> "Classes $classes" },
     teachingHoursValue = { hours, mins -> "${hours}h ${mins}m" },
-    weekdayClassesValue = { dayName, count -> "$dayName ($count classes)" }
+    weekdayClassesValue = { dayName, count -> "$dayName ($count classes)" },
+    tableCellDescription = { day, period, time, content -> "$day, $period, $time: $content" },
+    tableEmptyCellDescription = { day, period -> "$day, $period: no class" }
 )
 
 private val BN_STRINGS = AppStrings(
@@ -200,7 +214,11 @@ private val BN_STRINGS = AppStrings(
     schoolLogoDesc = "বিদ্যালয়ের লোগো",
     switchToLightThemeDesc = "লাইট থিমে পরিবর্তন করুন",
     switchToDarkThemeDesc = "ডার্ক থিমে পরিবর্তন করুন",
+    switchToLightModeDesc = "লাইট মোডে পরিবর্তন করুন",
+    switchToDarkModeDesc = "ডার্ক মোডে পরিবর্তন করুন",
     languageToggleDesc = "ভাষা ইংরেজিতে পরিবর্তন করুন",
+    languageEnglishDesc = "ইংরেজি",
+    languageBengaliDesc = "বাংলা",
     statusNeverUpdated = "সংরক্ষিত তথ্য - এখনও রিফ্রেশ হয়নি",
     statusNeverUpdatedOffline = "অফলাইন - ইন্টারনেটের জন্য অপেক্ষা করা হচ্ছে",
     statusNeverUpdatedServer = "সার্ভার সমস্যা - আবার চেষ্টা করা হচ্ছে...",
@@ -263,6 +281,7 @@ private val BN_STRINGS = AppStrings(
     statTotalClassesLabel = "মোট ক্লাস",
     statTotalTeachingHoursLabel = "মোট পাঠদান",
     statUniqueSubjectsLabel = "স্বতন্ত্র বিষয়",
+    statSubjectClassCombosLabel = "বিষয়-শ্রেণি সংমিশ্রণ",
     statUniqueClassesLabel = "স্বতন্ত্র শ্রেণি",
     statAverageClassesLabel = "দৈনিক গড়",
     statBusiestWeekdayLabel = "ব্যস্ততম দিন",
@@ -282,7 +301,9 @@ private val BN_STRINGS = AppStrings(
     },
     weekdayClassesValue = { dayName, count ->
         "$dayName (${toBengaliDigits(count.toString())}টি ক্লাস)"
-    }
+    },
+    tableCellDescription = { day, period, time, content -> "$day, $period, $time: $content" },
+    tableEmptyCellDescription = { day, period -> "$day, $period: কোনো ক্লাস নেই" }
 )
 
 fun appStrings(language: Language): AppStrings =

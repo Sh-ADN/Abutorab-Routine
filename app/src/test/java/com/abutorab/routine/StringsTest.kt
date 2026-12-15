@@ -142,4 +142,69 @@ class StringsTest {
         )
         assertTrue(rejectedBn.contains("নতুন রুটিন যাচাই করা যায়নি"))
     }
+
+    @Test
+    fun subjectClassCombinationsLabelIsLocalized() {
+        assertEquals(
+            "Subject-class combinations",
+            appStrings(Language.EN).statSubjectClassCombosLabel
+        )
+        assertEquals(
+            "বিষয়-শ্রেণি সংমিশ্রণ",
+            appStrings(Language.BN).statSubjectClassCombosLabel
+        )
+    }
+
+    @Test
+    fun accessibilityDescriptionsAreLocalizedInEnAndBn() {
+        val en = appStrings(Language.EN)
+        val bn = appStrings(Language.BN)
+
+        assertEquals("Switch to dark mode", en.switchToDarkModeDesc)
+        assertEquals("Switch to light mode", en.switchToLightModeDesc)
+        assertEquals("ডার্ক মোডে পরিবর্তন করুন", bn.switchToDarkModeDesc)
+        assertEquals("লাইট মোডে পরিবর্তন করুন", bn.switchToLightModeDesc)
+
+        assertEquals("English", en.languageEnglishDesc)
+        assertEquals("Bengali", en.languageBengaliDesc)
+        assertEquals("ইংরেজি", bn.languageEnglishDesc)
+        assertEquals("বাংলা", bn.languageBengaliDesc)
+
+        assertEquals("Break", en.tableBreakHeader)
+        assertEquals("বিরতি", bn.tableBreakHeader)
+
+        assertEquals(
+            "Tuesday, 6th Period, 02:41-03:20: IX Physics",
+            en.tableCellDescription(
+                displayDay(4, Language.EN),
+                displayPeriodName(6, Language.EN),
+                displayPeriodTime("02:41-03:20", Language.EN),
+                "${displayClass("IX", Language.EN)} ${displaySubject("Physics", Language.EN)}"
+            )
+        )
+        assertEquals(
+            "Tuesday, 5th Period: no class",
+            en.tableEmptyCellDescription(
+                displayDay(4, Language.EN),
+                displayPeriodName(5, Language.EN)
+            )
+        )
+
+        assertEquals(
+            "মঙ্গলবার, ৬ষ্ঠ পিরিয়ড, ০২:৪১-০৩:২০: ৯ম পদার্থবিজ্ঞান",
+            bn.tableCellDescription(
+                displayDay(4, Language.BN),
+                displayPeriodName(6, Language.BN),
+                displayPeriodTime("02:41-03:20", Language.BN),
+                "${displayClass("IX", Language.BN)} ${displaySubject("Physics", Language.BN)}"
+            )
+        )
+        assertEquals(
+            "মঙ্গলবার, ৫ম পিরিয়ড: কোনো ক্লাস নেই",
+            bn.tableEmptyCellDescription(
+                displayDay(4, Language.BN),
+                displayPeriodName(5, Language.BN)
+            )
+        )
+    }
 }

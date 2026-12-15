@@ -45,17 +45,23 @@ import com.abutorab.routine.ui.theme.appTypeScale
 import com.abutorab.routine.ui.theme.rememberReduceMotion
 import java.util.Locale
 
-private data class DayStats(val day: Int, val classCount: Int, val gaps: Int)
+data class DayStats(val day: Int, val classCount: Int, val gaps: Int)
 
-@Composable
-fun TeacherStatistics(entries: List<RoutineEntry>) {
-    val language = LocalLanguage.current
-    val strings = appStrings(language)
-    val appColors = LocalAppColors.current
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
-    val reduceMotion = rememberReduceMotion()
-    var expanded by remember { mutableStateOf(false) }
+data class TeacherStats(
+    val totalClasses: Int,
+    val teachingHours: Int,
+    val teachingMinutes: Int,
+    val subjectClassCombos: Int,
+    val uniqueClasses: Int,
+    val averageClassesFormatted: String,
+    val busiestDays: List<DayStats>,
+    val leastBusyDays: List<DayStats>
+)
 
+fun computeTeacherStats(
+    entries: List<RoutineEntry>,
+    dayValues: List<Int> = daysConfig.map { it.first }
+): TeacherStats {
     val totalClasses = entries.size
     var totalMinutes = 0
     entries.forEach { entry ->
@@ -63,9 +69,8 @@ fun TeacherStatistics(entries: List<RoutineEntry>) {
     }
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60
-    val totalTeachingHoursStr = strings.teachingHoursValue(hours, minutes)
     val uniqueClasses = entries.map { it.className.split("-")[0].trim() }.distinct().size
-    val uniqueSubjects = entries.flatMap { entry ->
+    val subjectClassCombos = entries.flatMap { entry ->
         val subjectStr = entry.subject
         val subjects = if (subjectStr.endsWith("-1 & 2")) {
             val base = subjectStr.removeSuffix("-1 & 2")
@@ -76,10 +81,14 @@ fun TeacherStatistics(entries: List<RoutineEntry>) {
         subjects.map { "${it}-${entry.className.trim()}" }
     }.distinct().size
 
-    val daysCount = daysConfig.size
-    val averageClasses = if (daysCount > 0) String.format(Locale.US, "%.1f", totalClasses.toFloat() / daysCount) else "0"
+    val daysCount = dayValues.size
+    val averageClassesFormatted = if (daysCount > 0) {
+        String.format(Locale.US, "%.1f", totalClasses.toFloat() / daysCount)
+    } else {
+        "0"
+    }
 
-    val dayStatsList = daysConfig.map { (dayValue, _) ->
+    val dayStatsList = dayValues.map { dayValue ->
         val dayEntries = entries.filter { it.day == dayValue }
         val classCount = dayEntries.size
         val periods = dayEntries.map { it.period }.sorted()
@@ -92,15 +101,55 @@ fun TeacherStatistics(entries: List<RoutineEntry>) {
         DayStats(dayValue, classCount, gaps)
     }
 
-    val busiestDayEntry = dayStatsList.maxWithOrNull(compareBy({ it.classCount }, { -it.gaps }))
-    val leastBusyDayEntry = dayStatsList.minWithOrNull(compareBy({ it.classCount }, { -it.gaps }))
+    val maxCount = dayStatsList.maxOfOrNull { it.classCount }
+    val minCount = dayStatsList.minOfOrNull { it.classCount }
 
-    val busiestWeekdayStr = busiestDayEntry?.let { stats ->
-        strings.weekdayClassesValue(displayDay(stats.day, language), stats.classCount)
-    } ?: strings.notAvailable
-    val leastBusyWeekdayStr = leastBusyDayEntry?.let { stats ->
-        strings.weekdayClassesValue(displayDay(stats.day, language), stats.classCount)
-    } ?: strings.notAvailable
+    val busiestDays = if (maxCount != null) {
+        dayStatsList.filter { it.classCount == maxCount }
+    } else {
+        emptyList()
+    }
+    val leastBusyDays = if (minCount != null) {
+        dayStatsList.filter { it.classCount == minCount }
+    } else {
+        emptyList()
+    }
+
+    return TeacherStats(
+        totalClasses = totalClasses,
+        teachingHours = hours,
+        teachingMinutes = minutes,
+        subjectClassCombos = subjectClassCombos,
+        uniqueClasses = uniqueClasses,
+        averageClassesFormatted = averageClassesFormatted,
+        busiestDays = busiestDays,
+        leastBusyDays = leastBusyDays
+    )
+}
+
+fun formatWeekdaySummary(
+    days: List<DayStats>,
+    language: Language,
+    strings: AppStrings = appStrings(language)
+): String {
+    if (days.isEmpty()) return strings.notAvailable
+    val joinedNames = days.joinToString(" · ") { displayDay(it.day, language) }
+    return strings.weekdayClassesValue(joinedNames, days.first().classCount)
+}
+
+@Composable
+fun TeacherStatistics(entries: List<RoutineEntry>) {
+    val language = LocalLanguage.current
+    val strings = appStrings(language)
+    val appColors = LocalAppColors.current
+    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val reduceMotion = rememberReduceMotion()
+    var expanded by remember { mutableStateOf(false) }
+
+    val stats = remember(entries) { computeTeacherStats(entries) }
+    val totalTeachingHoursStr = strings.teachingHoursValue(stats.teachingHours, stats.teachingMinutes)
+    val busiestWeekdayStr = formatWeekdaySummary(stats.busiestDays, language, strings)
+    val leastBusyWeekdayStr = formatWeekdaySummary(stats.leastBusyDays, language, strings)
 
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -111,9 +160,7 @@ fun TeacherStatistics(entries: List<RoutineEntry>) {
     val actionLabel = if (expanded) strings.collapseDesc else strings.expandDesc
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = Spacing.md),
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(Radii.table),
         color = appColors.surface,
         border = BorderStroke(1.dp, appColors.border)
@@ -168,7 +215,7 @@ fun TeacherStatistics(entries: List<RoutineEntry>) {
                         StatGridCell(
                             icon = Icons.Outlined.MenuBook,
                             label = strings.statTotalClassesLabel,
-                            value = formatNumber(totalClasses, language),
+                            value = formatNumber(stats.totalClasses, language),
                             typeScale = typeScale,
                             modifier = Modifier
                                 .weight(1f)
@@ -200,8 +247,8 @@ fun TeacherStatistics(entries: List<RoutineEntry>) {
                     ) {
                         StatGridCell(
                             icon = Icons.Outlined.LibraryBooks,
-                            label = strings.statUniqueSubjectsLabel,
-                            value = formatNumber(uniqueSubjects, language),
+                            label = strings.statSubjectClassCombosLabel,
+                            value = formatNumber(stats.subjectClassCombos, language),
                             typeScale = typeScale,
                             modifier = Modifier
                                 .weight(1f)
@@ -216,7 +263,7 @@ fun TeacherStatistics(entries: List<RoutineEntry>) {
                         StatGridCell(
                             icon = Icons.Outlined.School,
                             label = strings.statUniqueClassesLabel,
-                            value = formatNumber(uniqueClasses, language),
+                            value = formatNumber(stats.uniqueClasses, language),
                             typeScale = typeScale,
                             modifier = Modifier
                                 .weight(1f)
@@ -229,7 +276,7 @@ fun TeacherStatistics(entries: List<RoutineEntry>) {
                     StatFullWidthRow(
                         icon = Icons.Outlined.TrendingUp,
                         label = strings.statAverageClassesLabel,
-                        value = formatDecimal(averageClasses, language),
+                        value = formatDecimal(stats.averageClassesFormatted, language),
                         typeScale = typeScale
                     )
 
@@ -309,7 +356,7 @@ private fun StatFullWidthRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(0.45f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
@@ -326,11 +373,16 @@ private fun StatFullWidthRow(
             )
         }
         Spacer(modifier = Modifier.width(Spacing.md))
-        Text(
-            text = value,
-            style = typeScale.pageTitle.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
-            color = appColors.textPrimary,
-            textAlign = TextAlign.End
-        )
+        Box(
+            modifier = Modifier.weight(0.55f),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Text(
+                text = value,
+                style = typeScale.pageTitle.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),
+                color = appColors.textPrimary,
+                textAlign = TextAlign.End
+            )
+        }
     }
 }
