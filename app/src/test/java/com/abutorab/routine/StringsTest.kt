@@ -146,12 +146,20 @@ class StringsTest {
     @Test
     fun subjectClassCombinationsLabelIsLocalized() {
         assertEquals(
-            "Subject-class combinations",
+            "Unique Subject-Class Combinations:",
             appStrings(Language.EN).statSubjectClassCombosLabel
         )
         assertEquals(
-            "বিষয়-শ্রেণি সংমিশ্রণ",
+            "স্বতন্ত্র বিষয়-শ্রেণি সংমিশ্রণ:",
             appStrings(Language.BN).statSubjectClassCombosLabel
+        )
+        assertEquals(
+            "Free(at Rest) Teachers:",
+            appStrings(Language.EN).freeTeachersHeading
+        )
+        assertEquals(
+            "ফ্রি(বিশ্রাম) শিক্ষক:",
+            appStrings(Language.BN).freeTeachersHeading
         )
     }
 

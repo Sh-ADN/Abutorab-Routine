@@ -6,6 +6,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.abutorab.routine.Language
+import com.abutorab.routine.LocalLanguage
 
 private val DarkColorScheme = darkColorScheme(
     primary = DarkAppColors.primary,
@@ -62,7 +64,13 @@ fun MyApplicationTheme(
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val appColors = if (darkTheme) DarkAppColors else LightAppColors
 
+    val isBengali = LocalLanguage.current == Language.BN
+
     CompositionLocalProvider(LocalAppColors provides appColors) {
-        MaterialTheme(colorScheme = colorScheme, typography = Typography, content = content)
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = appTypography(isBengali = isBengali),
+            content = content
+        )
     }
 }
