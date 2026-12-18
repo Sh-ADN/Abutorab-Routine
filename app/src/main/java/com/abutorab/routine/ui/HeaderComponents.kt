@@ -1,11 +1,18 @@
 package com.abutorab.routine
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +91,7 @@ fun RoutineStatusLine(
 ) {
     val language = LocalLanguage.current
     val appColors = LocalAppColors.current
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
     val statusText = remember(
         refreshStatus.lastUpdatedMillis,
         refreshStatus.lastRefreshFailed,
@@ -168,12 +175,15 @@ fun LanguageTogglePill(
                         .padding(horizontal = Spacing.sm),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "EN",
-                        style = appTypeScale(isBengali = false).label.copy(
+                    val enLabelStyle = remember {
+                        appTypeScale(isBengali = false).label.copy(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
-                        ),
+                        )
+                    }
+                    Text(
+                        text = "EN",
+                        style = enLabelStyle,
                         color = if (isEnglish) appColors.primaryDeep else Color.White.copy(alpha = 0.90f),
                         modifier = Modifier.clearAndSetSemantics {}
                     )
@@ -201,12 +211,15 @@ fun LanguageTogglePill(
                         .padding(horizontal = Spacing.sm),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "বাং",
-                        style = appTypeScale(isBengali = true).label.copy(
+                    val bnLabelStyle = remember {
+                        appTypeScale(isBengali = true).label.copy(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold
-                        ),
+                        )
+                    }
+                    Text(
+                        text = "বাং",
+                        style = bnLabelStyle,
                         color = if (isBengali) appColors.primaryDeep else Color.White.copy(alpha = 0.90f),
                         modifier = Modifier.clearAndSetSemantics {}
                     )
@@ -221,12 +234,13 @@ fun HeaderComponent(
     isDarkTheme: Boolean,
     onThemeToggle: () -> Unit,
     onLanguageToggle: () -> Unit,
+    showWelcome: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val language = LocalLanguage.current
     val strings = appStrings(language)
     val appColors = LocalAppColors.current
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
     val reduceMotion = rememberReduceMotion()
 
     Column(
@@ -276,7 +290,7 @@ fun HeaderComponent(
                     )
                 }
 
-                Spacer(modifier = Modifier.width(Spacing.sm))
+                Spacer(modifier = Modifier.width(Spacing.md))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically
@@ -328,15 +342,21 @@ fun HeaderComponent(
                 }
             }
 
-            Text(
-                text = strings.welcomeSubtitle,
-                style = typeScale.label.copy(fontWeight = FontWeight.Normal),
-                color = DarkAppColors.primary,
-                maxLines = Int.MAX_VALUE,
-                softWrap = true,
-                overflow = TextOverflow.Clip,
-                modifier = Modifier.padding(top = Spacing.sm)
-            )
+            AnimatedVisibility(
+                visible = showWelcome,
+                enter = if (reduceMotion) EnterTransition.None else fadeIn(tween(200)) + expandVertically(tween(200)),
+                exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(150)) + shrinkVertically(tween(200))
+            ) {
+                Text(
+                    text = strings.welcomeSubtitle,
+                    style = typeScale.label.copy(fontWeight = FontWeight.Normal),
+                    color = DarkAppColors.primary,
+                    maxLines = Int.MAX_VALUE,
+                    softWrap = true,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.padding(top = Spacing.sm)
+                )
+            }
         }
 
         Box(
@@ -357,7 +377,7 @@ fun ModeTabBar(
     val language = LocalLanguage.current
     val strings = appStrings(language)
     val appColors = LocalAppColors.current
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
     val reduceMotion = rememberReduceMotion()
 
     val tabs = listOf(

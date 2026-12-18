@@ -16,3 +16,12 @@ Official Android class routine viewer for Abutorab M.L. High School (Mirsarai, C
 
 - In Apps Script, use **Deploy > Manage deployments > pencil icon > Version: New version > Deploy**.
 - Never use **New deployment**, because it creates a new URL and every installed app stops updating.
+
+## Publishing an update to teachers
+
+1. On the GitHub website, open **Releases**.
+2. Open the chosen release and select **Edit**.
+3. Write the release notes (English and Bengali) after the `notes:` line.
+4. Untick **Set as a pre-release**.
+5. Tick **Set as the latest release**.
+6. Select **Update release**.

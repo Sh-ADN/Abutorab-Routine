@@ -113,7 +113,7 @@ fun HeaderCell(
 
     val language = LocalLanguage.current
     val strings = appStrings(language)
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
     val textColor = if (isTiffin) appColors.textPrimary else Color.White
 
     Box(
@@ -183,7 +183,7 @@ fun AdjacentPeriodRow(
     val language = LocalLanguage.current
     val strings = appStrings(language)
     val appColors = LocalAppColors.current
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
 
     Row(
         modifier = modifier
@@ -288,7 +288,7 @@ fun DayCell(
     )
 
     val language = LocalLanguage.current
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
 
     Box(
         modifier = modifier
@@ -361,7 +361,7 @@ fun PeriodCell(
 
     val language = LocalLanguage.current
     val strings = appStrings(language)
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
     val cellDescription = remember(cellDisplay, dayName, periodName, timeRange, remainingMins, strings) {
         val minsSuffix = if (remainingMins != null) ", ${strings.minutesLeft(remainingMins)}" else ""
         when (cellDisplay) {
@@ -541,7 +541,7 @@ fun TiffinBreakCell(
     val reduceMotion = rememberReduceMotion()
     val language = LocalLanguage.current
     val strings = appStrings(language)
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
     val baseBackgroundColor = if (isActive) {
         lerp(
             appColors.breakSurface,
@@ -639,7 +639,7 @@ fun getCellDisplay(
     if (filtered.isEmpty()) return CellDisplay.Empty
 
     return if (mode == SearchMode.BY_CLASS) {
-        val relevant = filtered.filter { it.className == query || query.startsWith(it.className + "-") }
+        val relevant = filtered.filter { lessonAppliesToClass(it.className, query) }
         if (relevant.isEmpty()) return CellDisplay.Empty
 
         val groupedBySubject = relevant.groupBy { it.subject }

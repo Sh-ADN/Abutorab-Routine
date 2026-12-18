@@ -45,8 +45,8 @@ fun parseToMinutesHelper(timeStr: String): Int {
     return h * 60 + m
 }
 
-fun getInitialPeriodNum(calendar: Calendar = Calendar.getInstance()): Int {
-    val currentMin = calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
+fun getInitialPeriodNum(calendar: Calendar = SchoolClock.now()): Int {
+    val currentMin = SchoolClock.minutesSinceMidnight(calendar)
     for (p in periodsConfig) {
         if (p.num == -1) continue
         val range = p.time.split("-")
@@ -81,7 +81,7 @@ internal fun isRoutinePeriodActive(timeStr: String, currentTime: Calendar): Bool
     if (range.size != 2) return false
     val startMin = parseRoutineMinutes(range[0])
     val endMin = parseRoutineMinutes(range[1])
-    val currentMin = currentTime.get(Calendar.HOUR_OF_DAY) * 60 + currentTime.get(Calendar.MINUTE)
+    val currentMin = SchoolClock.minutesSinceMidnight(currentTime)
     return currentMin in startMin..endMin
 }
 
@@ -89,12 +89,12 @@ internal fun getRoutineRemainingMins(timeStr: String, currentTime: Calendar): In
     val range = timeStr.split("-")
     if (range.size != 2) return 0
     val endMin = parseRoutineMinutes(range[1])
-    val currentMin = currentTime.get(Calendar.HOUR_OF_DAY) * 60 + currentTime.get(Calendar.MINUTE)
+    val currentMin = SchoolClock.minutesSinceMidnight(currentTime)
     return maxOf(0, endMin - currentMin)
 }
 
 internal fun isRoutineDayActive(dayValue: Int, currentTime: Calendar): Boolean {
-    return (currentTime.get(Calendar.DAY_OF_WEEK) + 1) == dayValue
+    return SchoolClock.dayNumber(currentTime) == dayValue
 }
 
 @Composable
@@ -103,7 +103,7 @@ fun RoutineTable(
     allEntries: List<RoutineEntry>,
     mode: SearchMode,
     query: String,
-    currentTime: Calendar = Calendar.getInstance(),
+    currentTime: Calendar = SchoolClock.now(),
     rowHeightsPx: List<Int> = emptyList(),
     onHeaderHeightMeasured: (Int) -> Unit = {},
     onRowHeightMeasured: (Int, Int) -> Unit = { _, _ -> },

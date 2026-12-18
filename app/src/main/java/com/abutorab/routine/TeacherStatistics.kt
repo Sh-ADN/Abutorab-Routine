@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -142,7 +143,7 @@ fun TeacherStatistics(entries: List<RoutineEntry>) {
     val language = LocalLanguage.current
     val strings = appStrings(language)
     val appColors = LocalAppColors.current
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
     val reduceMotion = rememberReduceMotion()
     var expanded by remember { mutableStateOf(false) }
 
@@ -312,26 +313,41 @@ private fun StatGridCell(
     modifier: Modifier = Modifier
 ) {
     val appColors = LocalAppColors.current
-    Column(
-        modifier = modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = appColors.textSecondary,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = label,
-                style = typeScale.label,
-                color = appColors.textSecondary
-            )
+    val density = LocalDensity.current
+    val twoLineMinHeight = remember(typeScale, density) {
+        val lineHeightSp = if (typeScale.label.lineHeight.isEm) {
+            typeScale.label.fontSize * typeScale.label.lineHeight.value
+        } else {
+            typeScale.label.lineHeight
         }
+        with(density) { (lineHeightSp * 2f).toDp() }
+    }
+    Column(
+        modifier = modifier.padding(horizontal = Spacing.lg, vertical = Spacing.md)
+    ) {
+        Box(
+            modifier = Modifier.defaultMinSize(minHeight = twoLineMinHeight),
+            contentAlignment = Alignment.TopStart
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = appColors.textSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = label,
+                    style = typeScale.label,
+                    color = appColors.textSecondary
+                )
+            }
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(Spacing.xs))
         Text(
             text = value,
             style = typeScale.pageTitle.copy(fontSize = 18.sp, fontWeight = FontWeight.SemiBold),

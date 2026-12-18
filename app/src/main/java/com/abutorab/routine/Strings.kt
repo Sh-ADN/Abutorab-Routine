@@ -109,7 +109,35 @@ data class AppStrings(
     val teachingHoursValue: (Int, Int) -> String,
     val weekdayClassesValue: (String, Int) -> String,
     val tableCellDescription: (String, String, String, String) -> String,
-    val tableEmptyCellDescription: (String, String) -> String
+    val tableEmptyCellDescription: (String, String) -> String,
+    val subtabToday: String,
+    val subtabWeek: String,
+    val nextSchoolDay: String,
+    val timelineFreePeriod: String,
+    val timelineStateDone: String,
+    val timelineStateNext: String,
+    val classesCount: (Int) -> String,
+    val timelineBreakUntil: (String) -> String,
+    val timelineStateNow: (Int) -> String,
+    val updateAvailableWithSize: (String) -> String,
+    val updateDownloadButton: String,
+    val updateDownloadingWithPercent: (Int?) -> String,
+    val updateReadyTitle: (String) -> String,
+    val updateInstallButton: String,
+    val updateWhatsNewButton: String,
+    val updateWhatsNewTitle: String,
+    val updateDefaultNotes: String,
+    val updatePermissionTitle: String,
+    val updatePermissionMessage: String,
+    val updateOpenSettingsButton: String,
+    val updateCancelButton: String,
+    val updateSizeMb: (Long) -> String,
+    val shareRoutineDesc: String,
+    val shareOption: String,
+    val saveToGalleryOption: String,
+    val savedToGalleryToast: String,
+    val shareSaveFailedToast: String,
+    val shareFooter: (String) -> String
 )
 
 private val EN_STRINGS = AppStrings(
@@ -186,7 +214,7 @@ private val EN_STRINGS = AppStrings(
     statTotalClassesLabel = "Total Classes",
     statTotalTeachingHoursLabel = "Teaching Hours",
     statUniqueSubjectsLabel = "Unique Subjects",
-    statSubjectClassCombosLabel = "Unique Subject-Class Combinations:",
+    statSubjectClassCombosLabel = "Unique Subject-Class Combinations",
     statUniqueClassesLabel = "Unique Classes",
     statAverageClassesLabel = "Daily Average",
     statBusiestWeekdayLabel = "Busiest Day",
@@ -204,7 +232,39 @@ private val EN_STRINGS = AppStrings(
     teachingHoursValue = { hours, mins -> "${hours}h ${mins}m" },
     weekdayClassesValue = { dayName, count -> "$dayName ($count classes)" },
     tableCellDescription = { day, period, time, content -> "$day, $period, $time: $content" },
-    tableEmptyCellDescription = { day, period -> "$day, $period: no class" }
+    tableEmptyCellDescription = { day, period -> "$day, $period: no class" },
+    subtabToday = "Today",
+    subtabWeek = "Week",
+    nextSchoolDay = "Next school day",
+    timelineFreePeriod = "Free period",
+    timelineStateDone = "Done",
+    timelineStateNext = "Next",
+    classesCount = { count -> if (count == 1) "$count class" else "$count classes" },
+    timelineBreakUntil = { time -> "Break · until $time" },
+    timelineStateNow = { mins -> "Now, $mins min left" },
+    updateAvailableWithSize = { size -> "Update available ($size)" },
+    updateDownloadButton = "Download",
+    updateDownloadingWithPercent = { pct ->
+        if (pct != null) "Downloading update ($pct%)" else "Downloading update"
+    },
+    updateReadyTitle = { tag ->
+        if (tag.isNotBlank()) "Update ready ($tag)" else "Update ready"
+    },
+    updateInstallButton = "Install",
+    updateWhatsNewButton = "What's new",
+    updateWhatsNewTitle = "What's new",
+    updateDefaultNotes = "Improvements and fixes.",
+    updatePermissionTitle = "Allow app installation",
+    updatePermissionMessage = "To install the update, allow this app to install packages in Settings. Installation will continue when you return.",
+    updateOpenSettingsButton = "Open settings",
+    updateCancelButton = "Cancel",
+    updateSizeMb = { bytes -> "${formatSizeMbNumber(bytes)} MB" },
+    shareRoutineDesc = "Share or save routine",
+    shareOption = "Share",
+    saveToGalleryOption = "Save to gallery",
+    savedToGalleryToast = "Saved to gallery",
+    shareSaveFailedToast = "Could not save or share routine image.",
+    shareFooter = { date -> "Abutorab Routine · $date" }
 )
 
 private val BN_STRINGS = AppStrings(
@@ -281,7 +341,7 @@ private val BN_STRINGS = AppStrings(
     statTotalClassesLabel = "মোট ক্লাস",
     statTotalTeachingHoursLabel = "মোট পাঠদান",
     statUniqueSubjectsLabel = "স্বতন্ত্র বিষয়",
-    statSubjectClassCombosLabel = "স্বতন্ত্র বিষয়-শ্রেণি সংমিশ্রণ:",
+    statSubjectClassCombosLabel = "স্বতন্ত্র বিষয়-শ্রেণি সংমিশ্রণ",
     statUniqueClassesLabel = "স্বতন্ত্র শ্রেণি",
     statAverageClassesLabel = "দৈনিক গড়",
     statBusiestWeekdayLabel = "ব্যস্ততম দিন",
@@ -303,8 +363,49 @@ private val BN_STRINGS = AppStrings(
         "$dayName (${toBengaliDigits(count.toString())}টি ক্লাস)"
     },
     tableCellDescription = { day, period, time, content -> "$day, $period, $time: $content" },
-    tableEmptyCellDescription = { day, period -> "$day, $period: কোনো ক্লাস নেই" }
+    tableEmptyCellDescription = { day, period -> "$day, $period: কোনো ক্লাস নেই" },
+    subtabToday = "আজ",
+    subtabWeek = "সপ্তাহ",
+    nextSchoolDay = "পরবর্তী কার্যদিবস",
+    timelineFreePeriod = "ফ্রি পিরিয়ড",
+    timelineStateDone = "সম্পন্ন",
+    timelineStateNext = "পরবর্তী",
+    classesCount = { count -> "${toBengaliDigits(count.toString())}টি ক্লাস" },
+    timelineBreakUntil = { time -> "বিরতি · ${toBengaliDigits(time)} পর্যন্ত" },
+    timelineStateNow = { mins -> "চলমান, ${toBengaliDigits(mins.toString())} মিনিট বাকি" },
+    updateAvailableWithSize = { size -> "আপডেট পাওয়া গেছে ($size)" },
+    updateDownloadButton = "ডাউনলোড",
+    updateDownloadingWithPercent = { pct ->
+        if (pct != null) {
+            "আপডেট ডাউনলোড হচ্ছে (${toBengaliDigits(pct.toString())}%)"
+        } else {
+            "আপডেট ডাউনলোড হচ্ছে"
+        }
+    },
+    updateReadyTitle = { tag ->
+        if (tag.isNotBlank()) "আপডেট প্রস্তুত (${toBengaliDigits(tag)})" else "আপডেট প্রস্তুত"
+    },
+    updateInstallButton = "ইনস্টল",
+    updateWhatsNewButton = "নতুন কী আছে",
+    updateWhatsNewTitle = "নতুন কী আছে",
+    updateDefaultNotes = "উন্নতি ও ত্রুটি সংশোধন।",
+    updatePermissionTitle = "অ্যাপ ইনস্টলের অনুমতি দিন",
+    updatePermissionMessage = "আপডেট ইনস্টল করতে সেটিংস থেকে এই অ্যাপটিকে অ্যাপ ইনস্টল করার অনুমতি দিন। ফিরে এলে ইনস্টলেশন শুরু হবে।",
+    updateOpenSettingsButton = "সেটিংস খুলুন",
+    updateCancelButton = "বাতিল",
+    updateSizeMb = { bytes -> "${toBengaliDigits(formatSizeMbNumber(bytes))} মে.বা." },
+    shareRoutineDesc = "রুটিন শেয়ার বা সংরক্ষণ করুন",
+    shareOption = "শেয়ার",
+    saveToGalleryOption = "গ্যালারিতে সংরক্ষণ করুন",
+    savedToGalleryToast = "গ্যালারিতে সংরক্ষণ করা হয়েছে",
+    shareSaveFailedToast = "রুটিনের ছবি তৈরি করা যায়নি।",
+    shareFooter = { date -> "আবুতোরাব রুটিন · $date" }
 )
+
+private fun formatSizeMbNumber(bytes: Long): String {
+    val mb = (bytes.toDouble() / (1024.0 * 1024.0)).coerceAtLeast(0.1)
+    return String.format(Locale.US, "%.1f", mb).removeSuffix(".0")
+}
 
 fun appStrings(language: Language): AppStrings =
     if (language == Language.BN) BN_STRINGS else EN_STRINGS
@@ -392,7 +493,7 @@ private val BN_MONTHS_SHORT = arrayOf(
 )
 
 fun formatStatusTimestamp(millis: Long, language: Language): String {
-    val cal = Calendar.getInstance().apply { timeInMillis = millis }
+    val cal = SchoolClock.calendarAt(millis)
     val day = cal.get(Calendar.DAY_OF_MONTH)
     val monthIdx = cal.get(Calendar.MONTH).coerceIn(0, 11)
     val hour = cal.get(Calendar.HOUR_OF_DAY)
@@ -425,6 +526,37 @@ private val DAY_BN_MAP = mapOf(
 fun displayDay(day: Int, language: Language): String {
     val map = if (language == Language.BN) DAY_BN_MAP else DAY_EN_MAP
     return map[day] ?: day.toString()
+}
+
+private val SHORT_DAY_EN_MAP = mapOf(
+    2 to "Sun",
+    3 to "Mon",
+    4 to "Tue",
+    5 to "Wed",
+    6 to "Thu"
+)
+
+private val SHORT_DAY_BN_MAP = mapOf(
+    2 to "রবি",
+    3 to "সোম",
+    4 to "মঙ্গল",
+    5 to "বুধ",
+    6 to "বৃহ"
+)
+
+fun displayShortDay(day: Int, language: Language): String {
+    val map = if (language == Language.BN) SHORT_DAY_BN_MAP else SHORT_DAY_EN_MAP
+    return map[day] ?: day.toString()
+}
+
+fun formatTimelineDate(cal: Calendar, language: Language): String {
+    val day = cal.get(Calendar.DAY_OF_MONTH)
+    val monthIdx = cal.get(Calendar.MONTH).coerceIn(0, 11)
+    return if (language == Language.BN) {
+        "${toBengaliDigits(day.toString())} ${BN_MONTHS_SHORT[monthIdx]}"
+    } else {
+        "$day ${EN_MONTHS_SHORT[monthIdx]}"
+    }
 }
 
 private val PERIOD_EN_MAP = mapOf(

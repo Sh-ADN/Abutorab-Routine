@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,7 +63,6 @@ import com.abutorab.routine.ui.theme.Radii
 import com.abutorab.routine.ui.theme.Spacing
 import com.abutorab.routine.ui.theme.appTypeScale
 import com.abutorab.routine.ui.theme.rememberReduceMotion
-import java.util.Calendar
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -77,6 +77,8 @@ fun RoutineTableWrapper(
     mode: SearchMode,
     query: String,
     maxAvailableHeight: Dp = Dp.Unspecified,
+    onZoomStarted: () -> Unit = {},
+    onZoomChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var scale by remember { mutableFloatStateOf(1f) }
@@ -99,18 +101,18 @@ fun RoutineTableWrapper(
     val currentMode by rememberUpdatedState(mode)
     val currentQuery by rememberUpdatedState(query)
 
-    var currentTime by remember { mutableStateOf(Calendar.getInstance()) }
+    var currentTime by remember { mutableStateOf(SchoolClock.now()) }
     LaunchedEffect(Unit) {
         while (isActive) {
             delay(10000L) // 10 seconds
-            currentTime = Calendar.getInstance()
+            currentTime = SchoolClock.now()
         }
     }
 
     val language = LocalLanguage.current
     val strings = appStrings(language)
     val appColors = LocalAppColors.current
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
     val reduceMotion = rememberReduceMotion()
     val currentReduceMotion by rememberUpdatedState(reduceMotion)
     val bnLineHeight = if (language == Language.BN) 1.45.em else 1.3.em
@@ -148,10 +150,16 @@ fun RoutineTableWrapper(
                             val nextPeriod = if (info.period == 4 || info.period == 7) null else info.period + 1
 
                             val prevEntries = prevPeriod?.let { p ->
-                                allEntries.filter { it.day == info.day && it.period == p && (it.className == className || it.className.startsWith("$className-") || className.startsWith("${it.className}-")) }
+                                allEntries.filter {
+                                    it.day == info.day && it.period == p &&
+                                        (lessonAppliesToClass(it.className, className) || lessonAppliesToClass(className, it.className))
+                                }
                             } ?: emptyList()
                             val nextEntries = nextPeriod?.let { p ->
-                                allEntries.filter { it.day == info.day && it.period == p && (it.className == className || it.className.startsWith("$className-") || className.startsWith("${it.className}-")) }
+                                allEntries.filter {
+                                    it.day == info.day && it.period == p &&
+                                        (lessonAppliesToClass(it.className, className) || lessonAppliesToClass(className, it.className))
+                                }
                             } ?: emptyList()
 
                             if (classIndex > 0) {
@@ -235,6 +243,21 @@ fun RoutineTableWrapper(
         if (!initialScaleApplied && availableWidthScope.value > 0f) {
             scale = ratio
             initialScaleApplied = true
+        }
+
+        val isZoomed = scale > minScale + 0.01f
+        var wasZoomed by remember { mutableStateOf(false) }
+        val currentOnZoomStarted by rememberUpdatedState(onZoomStarted)
+        val currentOnZoomChanged by rememberUpdatedState(onZoomChanged)
+        LaunchedEffect(isZoomed) {
+            currentOnZoomChanged(isZoomed)
+            if (isZoomed && !wasZoomed) {
+                currentOnZoomStarted()
+            }
+            wasZoomed = isZoomed
+        }
+        DisposableEffect(Unit) {
+            onDispose { currentOnZoomChanged(false) }
         }
 
         val frameWidthDp = if (tableSize.width > 0) {

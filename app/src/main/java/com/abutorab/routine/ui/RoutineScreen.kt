@@ -1,7 +1,13 @@
 package com.abutorab.routine
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -43,10 +49,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -58,19 +67,27 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -90,12 +107,17 @@ import com.abutorab.routine.data.FetchFailure
 import com.abutorab.routine.ui.RoutineUiState
 import com.abutorab.routine.ui.RoutineViewModel
 import com.abutorab.routine.ui.SearchMode
+import com.abutorab.routine.ui.UpdateUiState
+import com.abutorab.routine.ui.UpdateViewModel
 import com.abutorab.routine.ui.theme.LocalAppColors
 import com.abutorab.routine.ui.theme.Radii
 import com.abutorab.routine.ui.theme.Spacing
 import com.abutorab.routine.ui.theme.appTypeScale
 import com.abutorab.routine.ui.theme.rememberReduceMotion
-import java.util.Calendar
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -104,12 +126,13 @@ fun RoutineApp(
     isDarkTheme: Boolean,
     onThemeToggle: () -> Unit,
     onLanguageToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    updateViewModel: UpdateViewModel? = null
 ) {
     val language = LocalLanguage.current
     val strings = appStrings(language)
     val appColors = LocalAppColors.current
-    val typeScale = appTypeScale(isBengali = language == Language.BN)
+    val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
     val reduceMotion = rememberReduceMotion()
     val bnLineHeight = if (language == Language.BN) 1.45.em else 1.3.em
 
@@ -117,6 +140,16 @@ fun RoutineApp(
     val searchMode by viewModel.searchMode.collectAsState()
     val selectedQuery by viewModel.selectedQuery.collectAsState()
     val refreshStatus by viewModel.refreshStatus.collectAsState()
+    val updateState by (updateViewModel?.uiState?.collectAsState()
+        ?: remember { mutableStateOf<UpdateUiState>(UpdateUiState.Hidden) })
+    val showInstallPermissionRationale by (updateViewModel?.showPermissionRationale?.collectAsState()
+        ?: remember { mutableStateOf(false) })
+    val context = LocalContext.current
+    val installPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        updateViewModel?.onReturnedFromInstallSettings()
+    }
 
     var previousMode by rememberSaveable { mutableStateOf<String?>(null) }
     var previousQuery by rememberSaveable { mutableStateOf<String?>(null) }
@@ -137,9 +170,45 @@ fun RoutineApp(
         }
     }
 
+    var teacherSubTab by remember(searchMode) { mutableStateOf(TeacherSubTab.WEEK) }
+
     val scrollState = rememberScrollState()
+    var scrollAreaTopInRoot by remember { mutableFloatStateOf(0f) }
+    var tableFrameTopInRoot by remember { mutableFloatStateOf(0f) }
+    var zoomAlignTrigger by remember { mutableIntStateOf(0) }
+    var isTableZoomed by remember { mutableStateOf(false) }
+    val isScrolled by remember { derivedStateOf { scrollState.value > 0 } }
+    val showWelcome = !isScrolled && !isTableZoomed
+
     LaunchedEffect(searchMode) {
         scrollState.scrollTo(0)
+        zoomAlignTrigger = 0
+        isTableZoomed = false
+    }
+
+    LaunchedEffect(zoomAlignTrigger) {
+        if (zoomAlignTrigger == 0) return@LaunchedEffect
+        val initialDelta = (tableFrameTopInRoot - scrollAreaTopInRoot).roundToInt()
+        if (initialDelta <= 1) return@LaunchedEffect
+
+        if (scrollState.maxValue < scrollState.value + initialDelta) {
+            withTimeoutOrNull(320L) {
+                snapshotFlow {
+                    val d = (tableFrameTopInRoot - scrollAreaTopInRoot).roundToInt()
+                    scrollState.maxValue >= scrollState.value + d
+                }.first { it }
+            }
+        }
+
+        val delta = (tableFrameTopInRoot - scrollAreaTopInRoot).roundToInt()
+        if (delta > 1 && scrollState.maxValue > scrollState.value) {
+            val target = (scrollState.value + delta).coerceIn(0, scrollState.maxValue)
+            if (reduceMotion) {
+                scrollState.scrollTo(target)
+            } else {
+                scrollState.animateScrollTo(target, tween(200))
+            }
+        }
     }
 
     Column(
@@ -149,16 +218,58 @@ fun RoutineApp(
         HeaderComponent(
             isDarkTheme = isDarkTheme,
             onThemeToggle = onThemeToggle,
-            onLanguageToggle = onLanguageToggle
+            onLanguageToggle = onLanguageToggle,
+            showWelcome = showWelcome
         )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.md),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            RoutineStatusLine(
+                refreshStatus = refreshStatus
+            )
+
+            UpdateBanner(
+                updateState = updateState,
+                showPermissionRationale = showInstallPermissionRationale,
+                onDownloadClick = { updateViewModel?.onDownloadClicked() },
+                onInstallClick = { updateViewModel?.onInstallClicked() },
+                onConfirmPermissionSettings = {
+                    updateViewModel?.markOpeningInstallSettings()
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    try {
+                        installPermissionLauncher.launch(intent)
+                    } catch (_: Exception) {
+                        updateViewModel?.dismissPermissionRationale()
+                    }
+                },
+                onDismissPermissionRationale = { updateViewModel?.dismissPermissionRationale() }
+            )
+
+            Spacer(modifier = Modifier.height(Spacing.sm))
+
+            ModeTabBar(
+                selectedMode = searchMode,
+                onModeSelected = { viewModel.setMode(it) }
+            )
+        }
 
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .onGloballyPositioned { scrollAreaTopInRoot = it.positionInRoot().y }
         ) {
             val viewportHeight = maxHeight
             val navBottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            val tableMaxAvailableHeight = (viewportHeight - navBottomPadding - Spacing.md).coerceAtLeast(0.dp)
 
             Column(
                 modifier = Modifier
@@ -168,24 +279,11 @@ fun RoutineApp(
                     .padding(
                         start = Spacing.lg,
                         end = Spacing.lg,
-                        top = Spacing.md,
+                        top = Spacing.lg,
                         bottom = navBottomPadding + Spacing.xxl
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                RoutineStatusLine(
-                    refreshStatus = refreshStatus
-                )
-
-            Spacer(modifier = Modifier.height(Spacing.sm))
-
-            ModeTabBar(
-                selectedMode = searchMode,
-                onModeSelected = { viewModel.setMode(it) }
-            )
-
-            Spacer(modifier = Modifier.height(Spacing.lg))
-
             when (val state = uiState) {
                 is RoutineUiState.Loading -> {
                     RoutineTableSkeleton(
@@ -239,8 +337,7 @@ fun RoutineApp(
                 saveableStateHolder.SaveableStateProvider(searchMode) {
                     if (searchMode == SearchMode.BY_PERIOD) {
                         var selectedDay by rememberSaveable {
-                            val currentDay = Calendar.getInstance().get(Calendar.DAY_OF_WEEK) + 1
-                            mutableStateOf(if (currentDay in 2..6) currentDay else 2)
+                            mutableStateOf(SchoolClock.dayNumber() ?: 2)
                         }
                         var selectedPeriod by rememberSaveable {
                             mutableStateOf(getInitialPeriodNum())
@@ -698,6 +795,15 @@ fun RoutineApp(
 
                     val currentQuery = selectedQuery
                     val isQuerySelected = currentQuery != null
+
+                    if (searchMode == SearchMode.BY_TEACHER && isQuerySelected) {
+                        Spacer(modifier = Modifier.height(Spacing.md))
+                        TeacherSubTabBar(
+                            selectedSubTab = teacherSubTab,
+                            onSubTabSelected = { teacherSubTab = it }
+                        )
+                    }
+
                     AnimatedContent(
                         targetState = isQuerySelected,
                         transitionSpec = {
@@ -718,7 +824,7 @@ fun RoutineApp(
                         if (hasQuery && currentQuery != null) {
                             val relevantEntries = state.entries.filter {
                                 if (searchMode == SearchMode.BY_CLASS) {
-                                    it.className == currentQuery || currentQuery.startsWith(it.className + "-")
+                                    lessonAppliesToClass(it.className, currentQuery)
                                 }
                                 else it.teacher == currentQuery
                             }
@@ -735,16 +841,120 @@ fun RoutineApp(
 
                                 Spacer(modifier = Modifier.height(Spacing.xl))
 
-                                Text(
-                                    text = titleText,
-                                    style = typeScale.pageTitle.copy(
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    ),
-                                    color = appColors.textPrimary,
-                                    textAlign = TextAlign.Start,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                                val shareScope = rememberCoroutineScope()
+                                var shareMenuExpanded by remember { mutableStateOf(false) }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = titleText,
+                                        style = typeScale.pageTitle.copy(
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = appColors.textPrimary,
+                                        textAlign = TextAlign.Start,
+                                        modifier = Modifier.weight(1f)
+                                    )
+
+                                    if (relevantEntries.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.width(Spacing.sm))
+                                        Box {
+                                            Surface(
+                                                onClick = { shareMenuExpanded = true },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                    .testTag("share_routine_button")
+                                                    .semantics {
+                                                        role = Role.Button
+                                                        contentDescription = strings.shareRoutineDesc
+                                                    },
+                                                shape = RoundedCornerShape(Radii.control),
+                                                color = appColors.surface,
+                                                border = BorderStroke(1.dp, appColors.borderStrong)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Share,
+                                                        contentDescription = null,
+                                                        tint = appColors.primary,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            DropdownMenu(
+                                                expanded = shareMenuExpanded,
+                                                onDismissRequest = { shareMenuExpanded = false },
+                                                modifier = Modifier.background(appColors.surface)
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            text = strings.shareOption,
+                                                            style = typeScale.body,
+                                                            color = appColors.textPrimary
+                                                        )
+                                                    },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.Share,
+                                                            contentDescription = null,
+                                                            tint = appColors.primary
+                                                        )
+                                                    },
+                                                    onClick = {
+                                                        shareMenuExpanded = false
+                                                        shareScope.launch {
+                                                            shareRoutineImage(
+                                                                context = context,
+                                                                entries = relevantEntries,
+                                                                mode = searchMode,
+                                                                query = currentQuery,
+                                                                language = language
+                                                            )
+                                                        }
+                                                    }
+                                                )
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                text = strings.saveToGalleryOption,
+                                                                style = typeScale.body,
+                                                                color = appColors.textPrimary
+                                                            )
+                                                        },
+                                                        leadingIcon = {
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.Download,
+                                                                contentDescription = null,
+                                                                tint = appColors.primary
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            shareMenuExpanded = false
+                                                            shareScope.launch {
+                                                                saveRoutineImageToGallery(
+                                                                    context = context,
+                                                                    entries = relevantEntries,
+                                                                    mode = searchMode,
+                                                                    query = currentQuery,
+                                                                    language = language
+                                                                )
+                                                            }
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
 
                                 Spacer(modifier = Modifier.height(Spacing.sm))
 
@@ -762,16 +972,31 @@ fun RoutineApp(
                                         )
                                     }
                                 } else {
-                                    RoutineTableWrapper(
-                                        entries = relevantEntries,
-                                        allEntries = state.entries,
-                                        mode = searchMode,
-                                        query = currentQuery,
-                                        maxAvailableHeight = viewportHeight
-                                    )
-                                    if (searchMode == SearchMode.BY_TEACHER) {
+                                    if (searchMode == SearchMode.BY_TEACHER && teacherSubTab == TeacherSubTab.TODAY) {
+                                        TodayTimelineView(
+                                            relevantEntries = relevantEntries,
+                                            teacher = currentQuery,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
                                         Spacer(modifier = Modifier.height(Spacing.lg))
                                         TeacherStatistics(entries = relevantEntries)
+                                    } else {
+                                        RoutineTableWrapper(
+                                            entries = relevantEntries,
+                                            allEntries = state.entries,
+                                            mode = searchMode,
+                                            query = currentQuery,
+                                            maxAvailableHeight = tableMaxAvailableHeight,
+                                            onZoomStarted = { zoomAlignTrigger++ },
+                                            onZoomChanged = { isTableZoomed = it },
+                                            modifier = Modifier.onGloballyPositioned {
+                                                tableFrameTopInRoot = it.positionInRoot().y
+                                            }
+                                        )
+                                        if (searchMode == SearchMode.BY_TEACHER) {
+                                            Spacer(modifier = Modifier.height(Spacing.lg))
+                                            TeacherStatistics(entries = relevantEntries)
+                                        }
                                     }
                                 }
                             }

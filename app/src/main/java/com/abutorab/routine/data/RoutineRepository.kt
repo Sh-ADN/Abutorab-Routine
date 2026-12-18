@@ -33,6 +33,25 @@ data class DatabaseResponse(
     val masterGrid: List<List<String>>
 )
 
+@JsonClass(generateAdapter = true)
+data class ServerProblem(
+    val teacher: String? = null,
+    val period: Int? = null,
+    val severity: String? = null,
+    val message: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class LessonsResponse(
+    val schema: Int? = null,
+    val version: String? = null,
+    val updatedAt: Long? = null,
+    val teachers: List<String>? = null,
+    val lessons: List<List<Any?>>? = null,
+    val problems: List<ServerProblem>? = null,
+    val error: String? = null
+)
+
 data class RoutineEntry(
     val day: Int,
     val className: String,
@@ -51,6 +70,9 @@ sealed interface FetchFailure {
 interface RoutineApi {
     @GET(ApiConfig.DATABASE_PATH)
     suspend fun getRoutine(): Response<ResponseBody>
+
+    @GET(ApiConfig.LESSONS_PATH)
+    suspend fun getLessons(): Response<ResponseBody>
 }
 
 object RetrofitClient {
@@ -82,13 +104,26 @@ private fun isDeviceOnline(context: Context): Boolean {
     return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }
 
+interface RoutineDataSource {
+    val allClasses: List<String>
+    val allTeachers: List<String>
+    val lastFailure: FetchFailure?
+    val lastFetchError: String?
+    val parseProblems: List<ParseProblem>
+
+    fun lastSuccessMillis(): Long
+    suspend fun readCache(): List<RoutineEntry>?
+    suspend fun fetchFreshData(): List<RoutineEntry>?
+}
+
 class RoutineRepository internal constructor(
     private val prefs: SharedPreferences,
     private val fetchRoutine: suspend () -> Response<ResponseBody> = { RetrofitClient.api.getRoutine() },
     private val isOnline: () -> Boolean = { true },
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
-    private val logWarning: (String, Throwable?) -> Unit = { _, _ -> }
-) {
+    private val logWarning: (String, Throwable?) -> Unit = { _, _ -> },
+    private val fetchLessons: (suspend () -> Response<ResponseBody>)? = null
+) : RoutineDataSource {
     constructor(context: Context) : this(
         prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
         fetchRoutine = { RetrofitClient.api.getRoutine() },
@@ -96,10 +131,11 @@ class RoutineRepository internal constructor(
         nowMillis = { System.currentTimeMillis() },
         logWarning = { msg, err ->
             if (err != null) Log.w(TAG, msg, err) else Log.w(TAG, msg)
-        }
+        },
+        fetchLessons = { RetrofitClient.api.getLessons() }
     )
 
-    val allClasses: List<String> = listOf(
+    override val allClasses: List<String> = listOf(
         "VI-A", "VI-B", "VII-A", "VII-B",
         "VIII-A", "VIII-B", "IX-A", "IX-B",
         "X-A", "X-B"
@@ -107,22 +143,130 @@ class RoutineRepository internal constructor(
 
     // Store ordered teachers derived directly from network response
     @Volatile
-    var allTeachers: List<String> = emptyList()
+    override var allTeachers: List<String> = emptyList()
         private set
 
     @Volatile
-    var lastFailure: FetchFailure? = null
+    override var lastFailure: FetchFailure? = null
         private set
 
     @Volatile
-    var lastFetchError: String? = null
+    override var lastFetchError: String? = null
         private set
 
     private val fetchMutex = Mutex()
 
     private val _parseProblems = mutableListOf<ParseProblem>()
-    val parseProblems: List<ParseProblem>
+    override val parseProblems: List<ParseProblem>
         get() = synchronized(_parseProblems) { _parseProblems.toList() }
+
+    private data class CachedLessonsSnapshot(
+        val version: String?,
+        val teachers: List<String>,
+        val parseResult: ParseResult
+    )
+
+    private sealed interface LessonsAttemptResult {
+        data class Success(val entries: List<RoutineEntry>) : LessonsAttemptResult
+        data class TerminalFailure(val failure: FetchFailure, val error: Throwable? = null) : LessonsAttemptResult
+        data class FallbackToLegacy(val reason: String, val error: Throwable? = null) : LessonsAttemptResult
+    }
+
+    @Volatile
+    private var cachedLessonsSnapshot: CachedLessonsSnapshot? = null
+
+    private fun parseStrictInt(value: Any?): Int? = when (value) {
+        is Int -> value
+        is Long -> if (value in Int.MIN_VALUE..Int.MAX_VALUE) value.toInt() else null
+        is Double -> if (value.isFinite() && value % 1.0 == 0.0 && value >= Int.MIN_VALUE && value <= Int.MAX_VALUE) {
+            value.toInt()
+        } else {
+            null
+        }
+        is Float -> if (value.isFinite() && value % 1f == 0f && value >= Int.MIN_VALUE && value <= Int.MAX_VALUE) {
+            value.toInt()
+        } else {
+            null
+        }
+        else -> null
+    }
+
+    internal fun parseLessonsResponse(response: LessonsResponse): ParseResult {
+        val teachers = response.teachers.orEmpty()
+        val lessons = response.lessons.orEmpty()
+        val entries = mutableListOf<RoutineEntry>()
+        val problems = mutableListOf<ParseProblem>()
+
+        for (problem in response.problems.orEmpty()) {
+            problems.add(
+                ParseProblem(
+                    teacher = problem.teacher.orEmpty(),
+                    period = problem.period ?: 0,
+                    originalText = problem.severity.orEmpty(),
+                    reason = problem.message?.takeIf { it.isNotBlank() } ?: "Server parse problem"
+                )
+            )
+        }
+
+        for (row in lessons) {
+            if (row.size != 5) {
+                problems.add(
+                    ParseProblem(
+                        teacher = "",
+                        period = 0,
+                        originalText = row.toString(),
+                        reason = "Invalid lesson row length (${row.size}, expected 5)"
+                    )
+                )
+                continue
+            }
+
+            val teacherIndex = parseStrictInt(row[0])
+            val day = parseStrictInt(row[1])
+            val period = parseStrictInt(row[2])
+            val rawClassName = row[3] as? String
+            val rawSubject = row[4] as? String
+
+            val teacher = if (teacherIndex != null && teacherIndex in teachers.indices) {
+                teachers[teacherIndex].takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+
+            val errorReason = when {
+                teacher == null -> "Invalid teacherIndex '${row[0]}'"
+                day == null || day !in MIN_VALID_DAY..MAX_VALID_DAY -> "Invalid day '${row[1]}'"
+                period == null || period !in 1..7 -> "Invalid period '${row[2]}'"
+                rawClassName == null || rawClassName.isBlank() -> "Invalid className '${row[3]}'"
+                rawSubject == null || rawSubject.isBlank() -> "Invalid subject '${row[4]}'"
+                else -> null
+            }
+
+            if (errorReason != null) {
+                problems.add(
+                    ParseProblem(
+                        teacher = teacher.orEmpty(),
+                        period = period ?: 0,
+                        originalText = row.toString(),
+                        reason = errorReason
+                    )
+                )
+                continue
+            }
+
+            entries.add(
+                RoutineEntry(
+                    day = day!!,
+                    className = rawClassName!!.trim(),
+                    period = period!!,
+                    subject = rawSubject!!.trim(),
+                    teacher = teacher!!
+                )
+            )
+        }
+
+        return ParseResult(entries, problems)
+    }
 
     private fun parseResponse(response: DatabaseResponse): ParseResult {
         val parsedEntries = mutableListOf<RoutineEntry>()
@@ -161,6 +305,27 @@ class RoutineRepository internal constructor(
         val savedCount = prefs.getInt(KEY_LAST_ENTRY_COUNT, -1)
         if (savedCount >= 0) return savedCount
 
+        val cachedSource = prefs.getString(KEY_CACHED_SOURCE, null)
+        if (cachedSource != SOURCE_LEGACY) {
+            val lessonsJson = prefs.getString(KEY_CACHED_LESSONS, null)
+            if (lessonsJson != null) {
+                try {
+                    val adapter = RetrofitClient.moshi.adapter(LessonsResponse::class.java)
+                    val cachedResponse = adapter.fromJson(lessonsJson)
+                    if (cachedResponse != null &&
+                        cachedResponse.error == null &&
+                        cachedResponse.schema == LESSONS_SCHEMA_VERSION &&
+                        cachedResponse.teachers != null &&
+                        cachedResponse.lessons != null
+                    ) {
+                        return parseLessonsResponse(cachedResponse).entries.size
+                    }
+                } catch (e: Exception) {
+                    logWarning("Failed to parse existing lessons cache for validation", e)
+                }
+            }
+        }
+
         val cacheJson = prefs.getString(KEY_CACHED_RESPONSE, null) ?: return null
         return try {
             val adapter = RetrofitClient.moshi.adapter(DatabaseResponse::class.java)
@@ -185,24 +350,14 @@ class RoutineRepository internal constructor(
         }
     }
 
-    internal fun validateResponse(
-        response: DatabaseResponse,
+    private fun validateTeachersAndEntries(
+        teachers: List<String>,
         parsedEntries: List<RoutineEntry>,
         rawJson: String
     ): FetchFailure? {
-        if (response.teachers.isEmpty()) {
+        if (teachers.isEmpty()) {
             clearSuspectState()
             return FetchFailure.BadData("Validation failed: teachers list is empty")
-        }
-        if (response.masterGrid.size < response.teachers.size) {
-            clearSuspectState()
-            return FetchFailure.BadData(
-                "Validation failed: masterGrid rows (${response.masterGrid.size}) < teachers (${response.teachers.size})"
-            )
-        }
-        if (response.masterGrid.any { it.size < 8 }) {
-            clearSuspectState()
-            return FetchFailure.BadData("Validation failed: masterGrid row has fewer than 8 cells")
         }
         if (parsedEntries.isEmpty()) {
             clearSuspectState()
@@ -249,6 +404,28 @@ class RoutineRepository internal constructor(
         return null
     }
 
+    internal fun validateResponse(
+        response: DatabaseResponse,
+        parsedEntries: List<RoutineEntry>,
+        rawJson: String
+    ): FetchFailure? {
+        if (response.teachers.isEmpty()) {
+            clearSuspectState()
+            return FetchFailure.BadData("Validation failed: teachers list is empty")
+        }
+        if (response.masterGrid.size < response.teachers.size) {
+            clearSuspectState()
+            return FetchFailure.BadData(
+                "Validation failed: masterGrid rows (${response.masterGrid.size}) < teachers (${response.teachers.size})"
+            )
+        }
+        if (response.masterGrid.any { it.size < 8 }) {
+            clearSuspectState()
+            return FetchFailure.BadData("Validation failed: masterGrid row has fewer than 8 cells")
+        }
+        return validateTeachersAndEntries(response.teachers, parsedEntries, rawJson)
+    }
+
     private fun failureReason(failure: FetchFailure): String = when (failure) {
         is FetchFailure.NoNetwork -> "No network connection"
         is FetchFailure.Server -> if (failure.code > 0) "Server error (${failure.code})" else "Server error"
@@ -264,21 +441,157 @@ class RoutineRepository internal constructor(
         return Result.failure(error ?: IllegalStateException(reason))
     }
 
-    internal suspend fun fetchValidateAndStore(): Result<List<RoutineEntry>> = fetchMutex.withLock {
-        if (!isOnline()) {
-            return@withLock failFetch(FetchFailure.NoNetwork)
+    private fun networkFailureFor(e: IOException): FetchFailure =
+        if (!isOnline() || e is UnknownHostException || e is NoRouteToHostException) {
+            FetchFailure.NoNetwork
+        } else {
+            FetchFailure.Server(0)
         }
 
+    private fun loadLessonsSnapshotFromPrefs(expectedVersion: String): CachedLessonsSnapshot? {
+        val inMemory = cachedLessonsSnapshot
+        if (inMemory != null && inMemory.version == expectedVersion) {
+            return inMemory
+        }
+        val lessonsJson = prefs.getString(KEY_CACHED_LESSONS, null) ?: return null
+        return try {
+            val adapter = RetrofitClient.moshi.adapter(LessonsResponse::class.java)
+            val cached = adapter.fromJson(lessonsJson) ?: return null
+            if (cached.error != null || cached.schema != LESSONS_SCHEMA_VERSION) return null
+            val teachers = cached.teachers ?: return null
+            if (teachers.isEmpty() || cached.lessons == null) return null
+            val parseResult = parseLessonsResponse(cached)
+            if (parseResult.entries.isEmpty()) return null
+            val snapshot = CachedLessonsSnapshot(
+                version = cached.version?.takeIf { it.isNotBlank() } ?: expectedVersion,
+                teachers = teachers,
+                parseResult = parseResult
+            )
+            cachedLessonsSnapshot = snapshot
+            snapshot
+        } catch (e: Exception) {
+            logWarning("Failed to parse cached lessons for version check", e)
+            null
+        }
+    }
+
+    private suspend fun tryFetchLessons(): LessonsAttemptResult {
+        val rawJson = try {
+            val httpResponse = fetchLessons!!()
+            if (!httpResponse.isSuccessful) {
+                return LessonsAttemptResult.FallbackToLegacy("HTTP error (${httpResponse.code()})")
+            }
+            httpResponse.body()?.string()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: HttpException) {
+            return LessonsAttemptResult.FallbackToLegacy("HTTP error (${e.code()})", e)
+        } catch (e: IOException) {
+            return LessonsAttemptResult.TerminalFailure(networkFailureFor(e), e)
+        } catch (e: Exception) {
+            return LessonsAttemptResult.FallbackToLegacy(e.message ?: "Unexpected getLessons error", e)
+        }
+
+        if (rawJson.isNullOrBlank()) {
+            return LessonsAttemptResult.FallbackToLegacy("Response body is empty")
+        }
+
+        val response = try {
+            val adapter = RetrofitClient.moshi.adapter(LessonsResponse::class.java)
+            adapter.fromJson(rawJson)
+        } catch (e: JsonDataException) {
+            return LessonsAttemptResult.FallbackToLegacy(
+                e.message?.takeIf { it.isNotBlank() } ?: "Invalid JSON structure",
+                e
+            )
+        } catch (e: JsonEncodingException) {
+            return LessonsAttemptResult.FallbackToLegacy(
+                e.message?.takeIf { it.isNotBlank() } ?: "Malformed JSON",
+                e
+            )
+        } catch (e: IOException) {
+            return LessonsAttemptResult.FallbackToLegacy(
+                e.message?.takeIf { it.isNotBlank() } ?: "Unreadable JSON",
+                e
+            )
+        }
+
+        if (response == null) {
+            return LessonsAttemptResult.FallbackToLegacy("Parsed response is null")
+        }
+        if (response.error != null) {
+            return LessonsAttemptResult.FallbackToLegacy("Server returned error: ${response.error}")
+        }
+        if (response.schema != LESSONS_SCHEMA_VERSION) {
+            return LessonsAttemptResult.FallbackToLegacy("Unsupported schema: ${response.schema}")
+        }
+
+        val version = response.version?.takeIf { it.isNotBlank() }
+        val cachedVersion = prefs.getString(KEY_CACHED_VERSION, null)
+        val cachedSource = prefs.getString(KEY_CACHED_SOURCE, null)
+        if (version != null && version == cachedVersion && cachedSource == SOURCE_LESSONS) {
+            val cachedSnapshot = loadLessonsSnapshotFromPrefs(version)
+            if (cachedSnapshot != null) {
+                prefs.edit()
+                    .putLong(KEY_LAST_SUCCESS_MILLIS, nowMillis())
+                    .remove(KEY_SUSPECT_HASH)
+                    .remove(KEY_SUSPECT_COUNT)
+                    .remove(KEY_SUSPECT_FIRST_MILLIS)
+                    .apply()
+                allTeachers = cachedSnapshot.teachers
+                commitParseProblems(cachedSnapshot.parseResult.problems)
+                lastFailure = null
+                lastFetchError = null
+                return LessonsAttemptResult.Success(cachedSnapshot.parseResult.entries)
+            }
+        }
+
+        val teachers = response.teachers
+            ?: return LessonsAttemptResult.FallbackToLegacy("Missing teachers list")
+        if (response.lessons == null) {
+            return LessonsAttemptResult.FallbackToLegacy("Missing lessons list")
+        }
+
+        val parseResult = parseLessonsResponse(response)
+        val validationFailure = validateTeachersAndEntries(teachers, parseResult.entries, rawJson)
+        if (validationFailure != null) {
+            return LessonsAttemptResult.TerminalFailure(validationFailure)
+        }
+
+        val editor = prefs.edit()
+            .putString(KEY_CACHED_LESSONS, rawJson)
+            .putString(KEY_CACHED_SOURCE, SOURCE_LESSONS)
+            .putLong(KEY_LAST_SUCCESS_MILLIS, nowMillis())
+            .putInt(KEY_LAST_ENTRY_COUNT, parseResult.entries.size)
+            .remove(KEY_SUSPECT_HASH)
+            .remove(KEY_SUSPECT_COUNT)
+            .remove(KEY_SUSPECT_FIRST_MILLIS)
+        if (version != null) {
+            editor.putString(KEY_CACHED_VERSION, version)
+        } else {
+            editor.remove(KEY_CACHED_VERSION)
+        }
+        editor.apply()
+
+        cachedLessonsSnapshot = CachedLessonsSnapshot(version, teachers, parseResult)
+        allTeachers = teachers
+        commitParseProblems(parseResult.problems)
+        lastFailure = null
+        lastFetchError = null
+        return LessonsAttemptResult.Success(parseResult.entries)
+    }
+
+    private suspend fun fetchLegacyRoutine(): Result<List<RoutineEntry>> {
         try {
             val httpResponse = fetchRoutine()
             if (!httpResponse.isSuccessful) {
-                return@withLock failFetch(FetchFailure.Server(httpResponse.code()))
+                return failFetch(FetchFailure.Server(httpResponse.code()))
             }
 
             val rawJson = httpResponse.body()?.string()
             if (rawJson.isNullOrBlank()) {
                 clearSuspectState()
-                return@withLock failFetch(FetchFailure.BadData("Response body is empty"))
+                return failFetch(FetchFailure.BadData("Response body is empty"))
             }
 
             val response = try {
@@ -286,19 +599,19 @@ class RoutineRepository internal constructor(
                 adapter.fromJson(rawJson)
             } catch (e: JsonDataException) {
                 clearSuspectState()
-                return@withLock failFetch(
+                return failFetch(
                     FetchFailure.BadData(e.message?.takeIf { it.isNotBlank() } ?: "Invalid JSON structure"),
                     e
                 )
             } catch (e: JsonEncodingException) {
                 clearSuspectState()
-                return@withLock failFetch(
+                return failFetch(
                     FetchFailure.BadData(e.message?.takeIf { it.isNotBlank() } ?: "Malformed JSON"),
                     e
                 )
             } catch (e: IOException) {
                 clearSuspectState()
-                return@withLock failFetch(
+                return failFetch(
                     FetchFailure.BadData(e.message?.takeIf { it.isNotBlank() } ?: "Unreadable JSON"),
                     e
                 )
@@ -306,18 +619,19 @@ class RoutineRepository internal constructor(
 
             if (response == null) {
                 clearSuspectState()
-                return@withLock failFetch(FetchFailure.BadData("Parsed response is null"))
+                return failFetch(FetchFailure.BadData("Parsed response is null"))
             }
 
             // Parse into temporary variables; only commit side info after validation passes
             val parseResult = parseResponse(response)
             val validationFailure = validateResponse(response, parseResult.entries, rawJson)
             if (validationFailure != null) {
-                return@withLock failFetch(validationFailure)
+                return failFetch(validationFailure)
             }
 
             prefs.edit()
                 .putString(KEY_CACHED_RESPONSE, rawJson)
+                .putString(KEY_CACHED_SOURCE, SOURCE_LEGACY)
                 .putLong(KEY_LAST_SUCCESS_MILLIS, nowMillis())
                 .putInt(KEY_LAST_ENTRY_COUNT, parseResult.entries.size)
                 .remove(KEY_SUSPECT_HASH)
@@ -325,40 +639,81 @@ class RoutineRepository internal constructor(
                 .remove(KEY_SUSPECT_FIRST_MILLIS)
                 .apply()
 
+            cachedLessonsSnapshot = null
             allTeachers = response.teachers
             commitParseProblems(parseResult.problems)
             lastFailure = null
             lastFetchError = null
-            Result.success(parseResult.entries)
+            return Result.success(parseResult.entries)
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpException) {
-            failFetch(FetchFailure.Server(e.code()), e)
+            return failFetch(FetchFailure.Server(e.code()), e)
         } catch (e: JsonDataException) {
             clearSuspectState()
-            failFetch(FetchFailure.BadData(e.message?.takeIf { it.isNotBlank() } ?: "Invalid JSON structure"), e)
+            return failFetch(FetchFailure.BadData(e.message?.takeIf { it.isNotBlank() } ?: "Invalid JSON structure"), e)
         } catch (e: JsonEncodingException) {
             clearSuspectState()
-            failFetch(FetchFailure.BadData(e.message?.takeIf { it.isNotBlank() } ?: "Malformed JSON"), e)
+            return failFetch(FetchFailure.BadData(e.message?.takeIf { it.isNotBlank() } ?: "Malformed JSON"), e)
         } catch (e: IOException) {
-            val failure = if (!isOnline() || e is UnknownHostException || e is NoRouteToHostException) {
-                FetchFailure.NoNetwork
-            } else {
-                FetchFailure.Server(0)
-            }
-            failFetch(failure, e)
+            return failFetch(networkFailureFor(e), e)
         } catch (e: Exception) {
-            failFetch(FetchFailure.Server(0), e)
+            return failFetch(FetchFailure.Server(0), e)
         }
     }
 
-    fun lastSuccessMillis(): Long = prefs.getLong(KEY_LAST_SUCCESS_MILLIS, 0L)
+    internal suspend fun fetchValidateAndStore(): Result<List<RoutineEntry>> = fetchMutex.withLock {
+        if (!isOnline()) {
+            return@withLock failFetch(FetchFailure.NoNetwork)
+        }
 
-    suspend fun readCache(): List<RoutineEntry>? = withContext(Dispatchers.IO) {
-        val cacheJson = prefs.getString(KEY_CACHED_RESPONSE, null) ?: return@withContext null
-        try {
+        if (fetchLessons != null) {
+            when (val attempt = tryFetchLessons()) {
+                is LessonsAttemptResult.Success -> return@withLock Result.success(attempt.entries)
+                is LessonsAttemptResult.TerminalFailure -> {
+                    return@withLock failFetch(attempt.failure, attempt.error)
+                }
+                is LessonsAttemptResult.FallbackToLegacy -> {
+                    logWarning(
+                        "getLessons unavailable (${attempt.reason}), falling back to getFullDatabase",
+                        attempt.error
+                    )
+                }
+            }
+        }
+
+        fetchLegacyRoutine()
+    }
+
+    override fun lastSuccessMillis(): Long = prefs.getLong(KEY_LAST_SUCCESS_MILLIS, 0L)
+
+    private fun readLessonsCache(lessonsJson: String): List<RoutineEntry>? {
+        return try {
+            val adapter = RetrofitClient.moshi.adapter(LessonsResponse::class.java)
+            val response = adapter.fromJson(lessonsJson) ?: return null
+            if (response.error != null || response.schema != LESSONS_SCHEMA_VERSION) return null
+            val teachers = response.teachers ?: return null
+            if (response.lessons == null) return null
+            val parseResult = parseLessonsResponse(response)
+            cachedLessonsSnapshot = CachedLessonsSnapshot(
+                version = response.version?.takeIf { it.isNotBlank() },
+                teachers = teachers,
+                parseResult = parseResult
+            )
+            allTeachers = teachers
+            commitParseProblems(parseResult.problems)
+            parseResult.entries
+        } catch (e: Exception) {
+            logWarning("Failed to parse cached lessons routine", e)
+            null
+        }
+    }
+
+    private fun readLegacyCache(): List<RoutineEntry>? {
+        val cacheJson = prefs.getString(KEY_CACHED_RESPONSE, null) ?: return null
+        return try {
             val adapter = RetrofitClient.moshi.adapter(DatabaseResponse::class.java)
-            val response = adapter.fromJson(cacheJson) ?: return@withContext null
+            val response = adapter.fromJson(cacheJson) ?: return null
             val parseResult = parseResponse(response)
             allTeachers = response.teachers
             commitParseProblems(parseResult.problems)
@@ -369,7 +724,24 @@ class RoutineRepository internal constructor(
         }
     }
 
-    suspend fun fetchFreshData(): List<RoutineEntry>? = withContext(Dispatchers.IO) {
+    override suspend fun readCache(): List<RoutineEntry>? = withContext(Dispatchers.IO) {
+        val cachedSource = prefs.getString(KEY_CACHED_SOURCE, null)
+        if (cachedSource == SOURCE_LEGACY) {
+            return@withContext readLegacyCache()
+        }
+
+        val lessonsJson = prefs.getString(KEY_CACHED_LESSONS, null)
+        if (lessonsJson != null) {
+            val cachedLessons = readLessonsCache(lessonsJson)
+            if (cachedLessons != null) {
+                return@withContext cachedLessons
+            }
+        }
+
+        readLegacyCache()
+    }
+
+    override suspend fun fetchFreshData(): List<RoutineEntry>? = withContext(Dispatchers.IO) {
         fetchValidateAndStore().getOrNull()
     }
 
@@ -377,6 +749,12 @@ class RoutineRepository internal constructor(
         private const val TAG = "RoutineRepository"
         internal const val PREFS_NAME = "routine_cache"
         internal const val KEY_CACHED_RESPONSE = "cached_response"
+        internal const val KEY_CACHED_LESSONS = "cached_lessons"
+        internal const val KEY_CACHED_SOURCE = "cached_source"
+        internal const val KEY_CACHED_VERSION = "cached_version"
+        internal const val SOURCE_LESSONS = "lessons"
+        internal const val SOURCE_LEGACY = "legacy"
+        internal const val LESSONS_SCHEMA_VERSION = 1
         internal const val KEY_LAST_SUCCESS_MILLIS = "last_success_millis"
         internal const val KEY_LAST_ENTRY_COUNT = "last_entry_count"
         internal const val KEY_SUSPECT_HASH = "suspect_hash"

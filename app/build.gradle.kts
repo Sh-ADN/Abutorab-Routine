@@ -10,7 +10,7 @@ android {
 
   defaultConfig {
     applicationId = "com.abutorab.routine"
-    minSdk = 24
+    minSdk = 26
     targetSdk = 36
     val buildNumber = System.getenv("BUILD_NUMBER")?.toIntOrNull() ?: 1
     versionCode = 1000 + buildNumber

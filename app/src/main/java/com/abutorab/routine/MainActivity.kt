@@ -28,6 +28,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.abutorab.routine.ui.RoutineUiState
 import com.abutorab.routine.ui.RoutineViewModel
+import com.abutorab.routine.ui.UpdateViewModel
 import com.abutorab.routine.ui.theme.LocalAppColors
 import com.abutorab.routine.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.awaitCancellation
@@ -36,7 +37,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
-    private val viewModel: RoutineViewModel by viewModels()
+    private val viewModel: RoutineViewModel by viewModels {
+        RoutineViewModel.Factory(applicationContext)
+    }
+    private val updateViewModel: UpdateViewModel by viewModels {
+        UpdateViewModel.Factory(applicationContext)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         var keepSplashScreen = true
@@ -49,8 +55,15 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
 
+        updateViewModel.ensureSyncBaseline(viewModel.refreshStatus.value.lastUpdatedMillis)
+
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    viewModel.refreshStatus.collect { status ->
+                        updateViewModel.onRefreshStatus(status)
+                    }
+                }
                 viewModel.onAppEntered()
                 try {
                     awaitCancellation()
@@ -110,6 +123,7 @@ class MainActivity : ComponentActivity() {
                     ) { innerPadding ->
                         RoutineApp(
                             viewModel = viewModel,
+                            updateViewModel = updateViewModel,
                             isDarkTheme = isDark,
                             onThemeToggle = onThemeToggle,
                             onLanguageToggle = onLanguageToggle,
