@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="180dp"
+    android:height="180dp"
+    android:viewportWidth="180"
+    android:viewportHeight="180">
+    <!-- Card background -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFDCE3E9"
+        android:strokeWidth="2"
+        android:pathData="M16,2 L164,2 Q178,2 178,16 L178,164 Q178,178 164,178 L16,178 Q2,178 2,164 L2,16 Q2,2 16,2 Z" />
+    <!-- Top accent bar -->
+    <path
+        android:fillColor="#FF183650"
+        android:pathData="M16,2 L164,2 Q177,2 178,14 L2,14 Q3,2 16,2 Z" />
+    <!-- Gold hairline -->
+    <path
+        android:fillColor="#FFA9854A"
+        android:pathData="M2,14 L178,14 L178,17 L2,17 Z" />
+    <!-- Teacher code bar placeholder -->
+    <path
+        android:fillColor="#FF5A6776"
+        android:pathData="M16,32 L64,32 A4,4 0 0,1 68,36 L68,36 A4,4 0 0,1 64,40 L16,40 A4,4 0 0,1 12,36 L12,36 A4,4 0 0,1 16,32 Z" />
+    <!-- Now pill -->
+    <path
+        android:fillColor="#FF183650"
+        android:pathData="M126,28 L160,28 A6,6 0 0,1 166,34 L166,38 A6,6 0 0,1 160,44 L126,44 A6,6 0 0,1 120,38 L120,34 A6,6 0 0,1 126,28 Z" />
+    <!-- Big class code bar -->
+    <path
+        android:fillColor="#FF18212B"
+        android:pathData="M20,68 L92,68 A6,6 0 0,1 98,74 L98,84 A6,6 0 0,1 92,90 L20,90 A6,6 0 0,1 14,84 L14,74 A6,6 0 0,1 20,68 Z" />
+    <!-- Subject line -->
+    <path
+        android:fillColor="#FF183650"
+        android:pathData="M18,104 L128,104 A4,4 0 0,1 132,108 L132,112 A4,4 0 0,1 128,116 L18,116 A4,4 0 0,1 14,112 L14,108 A4,4 0 0,1 18,104 Z" />
+    <!-- Time range line -->
+    <path
+        android:fillColor="#FF5A6776"
+        android:pathData="M18,148 L96,148 A4,4 0 0,1 100,152 L100,154 A4,4 0 0,1 96,158 L18,158 A4,4 0 0,1 14,154 L14,152 A4,4 0 0,1 18,148 Z" />
+</vector>

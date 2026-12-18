@@ -2,6 +2,7 @@ package com.abutorab.routine
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -28,9 +29,12 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.abutorab.routine.ui.RoutineUiState
 import com.abutorab.routine.ui.RoutineViewModel
+import com.abutorab.routine.ui.SearchMode
 import com.abutorab.routine.ui.UpdateViewModel
 import com.abutorab.routine.ui.theme.LocalAppColors
 import com.abutorab.routine.ui.theme.MyApplicationTheme
+import com.abutorab.routine.widget.NowWidget
+import com.abutorab.routine.widget.WidgetUpdater
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -44,6 +48,29 @@ class MainActivity : ComponentActivity() {
         UpdateViewModel.Factory(applicationContext)
     }
 
+    private var openTodayTrigger by mutableStateOf(0)
+
+    private fun handleWidgetIntent(intent: Intent?) {
+        if (intent == null) return
+        val teacher = intent.getStringExtra(NowWidget.EXTRA_OPEN_TEACHER)?.takeIf { it.isNotBlank() }
+        val openToday = intent.getBooleanExtra(NowWidget.EXTRA_OPEN_TODAY, false)
+        if (teacher != null) {
+            viewModel.setMode(SearchMode.BY_TEACHER)
+            viewModel.setQuery(teacher)
+            intent.removeExtra(NowWidget.EXTRA_OPEN_TEACHER)
+        }
+        if (openToday) {
+            openTodayTrigger++
+            intent.removeExtra(NowWidget.EXTRA_OPEN_TODAY)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         var keepSplashScreen = true
         installSplashScreen().setKeepOnScreenCondition { keepSplashScreen }
@@ -55,13 +82,24 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
 
-        updateViewModel.ensureSyncBaseline(viewModel.refreshStatus.value.lastUpdatedMillis)
+        handleWidgetIntent(intent)
+
+        val initialSyncMillis = viewModel.refreshStatus.value.lastUpdatedMillis
+        updateViewModel.ensureSyncBaseline(initialSyncMillis)
+        var lastWidgetSyncMillis = initialSyncMillis
 
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     viewModel.refreshStatus.collect { status ->
                         updateViewModel.onRefreshStatus(status)
+                        if (!status.lastRefreshFailed &&
+                            status.lastUpdatedMillis > 0L &&
+                            status.lastUpdatedMillis != lastWidgetSyncMillis
+                        ) {
+                            lastWidgetSyncMillis = status.lastUpdatedMillis
+                            WidgetUpdater.launchUpdateAll(applicationContext)
+                        }
                     }
                 }
                 viewModel.onAppEntered()
@@ -85,6 +123,7 @@ class MainActivity : ComponentActivity() {
                 val next = if (language == Language.EN) Language.BN else Language.EN
                 language = next
                 appPrefs.edit().putString("language", next.prefValue).apply()
+                WidgetUpdater.launchUpdateAll(applicationContext)
             }
             var darkTheme by remember {
                 mutableStateOf(
@@ -124,6 +163,7 @@ class MainActivity : ComponentActivity() {
                         RoutineApp(
                             viewModel = viewModel,
                             updateViewModel = updateViewModel,
+                            openTodayTrigger = openTodayTrigger,
                             isDarkTheme = isDark,
                             onThemeToggle = onThemeToggle,
                             onLanguageToggle = onLanguageToggle,

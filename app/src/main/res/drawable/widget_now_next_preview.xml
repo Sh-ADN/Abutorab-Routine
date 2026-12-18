@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="160dp"
+    android:viewportWidth="320"
+    android:viewportHeight="160">
+    <!-- Card background -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFDCE3E9"
+        android:strokeWidth="2"
+        android:pathData="M16,2 L304,2 Q318,2 318,16 L318,144 Q318,158 304,158 L16,158 Q2,158 2,144 L2,16 Q2,2 16,2 Z" />
+    <!-- Top accent bar -->
+    <path
+        android:fillColor="#FF183650"
+        android:pathData="M16,2 L304,2 Q317,2 318,14 L2,14 Q3,2 16,2 Z" />
+    <!-- Gold hairline -->
+    <path
+        android:fillColor="#FFA9854A"
+        android:pathData="M2,14 L318,14 L318,17 L2,17 Z" />
+    <!-- Header text bar -->
+    <path
+        android:fillColor="#FF5A6776"
+        android:pathData="M18,27 L154,27 A4,4 0 0,1 158,31 L158,31 A4,4 0 0,1 154,35 L18,35 A4,4 0 0,1 14,31 L14,31 A4,4 0 0,1 18,27 Z" />
+    <!-- Now pill -->
+    <path
+        android:fillColor="#FF183650"
+        android:pathData="M266,24 L300,24 A6,6 0 0,1 306,30 L306,34 A6,6 0 0,1 300,40 L266,40 A6,6 0 0,1 260,34 L260,30 A6,6 0 0,1 266,24 Z" />
+    <!-- Row 1 highlighted -->
+    <path
+        android:fillColor="#FFE3EDF6"
+        android:pathData="M22,50 L298,50 A10,10 0 0,1 308,60 L308,86 A10,10 0 0,1 298,96 L22,96 A10,10 0 0,1 12,86 L12,60 A10,10 0 0,1 22,50 Z" />
+    <!-- Row 1 left primary bar -->
+    <path
+        android:fillColor="#FF183650"
+        android:pathData="M22,60 L24,60 A2,2 0 0,1 26,62 L26,84 A2,2 0 0,1 24,86 L22,86 A2,2 0 0,1 20,84 L20,62 A2,2 0 0,1 22,60 Z" />
+    <!-- Row 1 class & subject -->
+    <path
+        android:fillColor="#FF18212B"
+        android:pathData="M38,67 L154,67 A5,5 0 0,1 159,72 L159,74 A5,5 0 0,1 154,79 L38,79 A5,5 0 0,1 33,74 L33,72 A5,5 0 0,1 38,67 Z" />
+    <!-- Row 1 end time -->
+    <path
+        android:fillColor="#FF183650"
+        android:pathData="M236,68 L294,68 A4,4 0 0,1 298,72 L298,74 A4,4 0 0,1 294,78 L236,78 A4,4 0 0,1 232,74 L232,72 A4,4 0 0,1 236,68 Z" />
+    <!-- Row 2 next -->
+    <path
+        android:fillColor="#FFEAEFF3"
+        android:pathData="M22,104 L298,104 A10,10 0 0,1 308,114 L308,136 A10,10 0 0,1 298,146 L22,146 A10,10 0 0,1 12,136 L12,114 A10,10 0 0,1 22,104 Z" />
+    <!-- Row 2 next lesson -->
+    <path
+        android:fillColor="#FF18212B"
+        android:pathData="M26,120 L174,120 A4,4 0 0,1 178,124 L178,126 A4,4 0 0,1 174,130 L26,130 A4,4 0 0,1 22,126 L22,124 A4,4 0 0,1 26,120 Z" />
+    <!-- Row 2 start time -->
+    <path
+        android:fillColor="#FF5A6776"
+        android:pathData="M254,120 L294,120 A4,4 0 0,1 298,124 L298,126 A4,4 0 0,1 294,130 L254,130 A4,4 0 0,1 250,126 L250,124 A4,4 0 0,1 254,120 Z" />
+</vector>

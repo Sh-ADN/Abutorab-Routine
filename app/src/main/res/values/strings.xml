@@ -1,3 +1,10 @@
 <resources>
     <string name="app_name">Abutorab Routine</string>
+    <string name="widget_now_label">Abutorab Routine - Now</string>
+    <string name="widget_now_description">Shows your current or next class and time at a glance.</string>
+    <string name="widget_now_next_label">Abutorab Routine - Now &amp; Next</string>
+    <string name="widget_now_next_description">Shows your current class and upcoming lesson side by side.</string>
+    <string name="widget_today_label">Abutorab Routine - Today</string>
+    <string name="widget_today_description">Shows your full-day class schedule at a glance.</string>
+    <string name="widget_loading_text">Loading routine...</string>
 </resources>

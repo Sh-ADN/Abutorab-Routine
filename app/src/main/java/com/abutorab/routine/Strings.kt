@@ -137,7 +137,25 @@ data class AppStrings(
     val saveToGalleryOption: String,
     val savedToGalleryToast: String,
     val shareSaveFailedToast: String,
-    val shareFooter: (String) -> String
+    val shareFooter: (String) -> String,
+    val widgetChooseTeacherTitle: String,
+    val widgetSearchTeacherHint: String,
+    val widgetNoSavedDataTitle: String,
+    val widgetNoSavedDataSubtitle: String,
+    val widgetNoTeacherMatch: String,
+    val widgetStateNow: String,
+    val widgetStateNext: String,
+    val widgetStateFree: String,
+    val widgetStateBreak: String,
+    val widgetStateDone: String,
+    val widgetStateNoClass: String,
+    val widgetOutdated: String,
+    val widgetUntil: (String) -> String,
+    val widgetNoClassesToday: String,
+    val widgetNoUpcomingClass: String,
+    val widgetConfigurePrompt: String,
+    val widgetSchoolIsOver: String,
+    val widgetNoMoreClassesToday: String
 )
 
 private val EN_STRINGS = AppStrings(
@@ -264,7 +282,25 @@ private val EN_STRINGS = AppStrings(
     saveToGalleryOption = "Save to gallery",
     savedToGalleryToast = "Saved to gallery",
     shareSaveFailedToast = "Could not save or share routine image.",
-    shareFooter = { date -> "Abutorab Routine · $date" }
+    shareFooter = { date -> "Abutorab Routine · $date" },
+    widgetChooseTeacherTitle = "Choose a teacher",
+    widgetSearchTeacherHint = "Search teacher...",
+    widgetNoSavedDataTitle = "Open the app once to load the routine",
+    widgetNoSavedDataSubtitle = "Once the routine is loaded, come back here to choose a teacher.",
+    widgetNoTeacherMatch = "No matching teacher found",
+    widgetStateNow = "Now",
+    widgetStateNext = "Next",
+    widgetStateFree = "Free",
+    widgetStateBreak = "Break",
+    widgetStateDone = "Done",
+    widgetStateNoClass = "No class",
+    widgetOutdated = "Outdated",
+    widgetUntil = { time -> "Until $time" },
+    widgetNoClassesToday = "No classes today",
+    widgetNoUpcomingClass = "School over",
+    widgetConfigurePrompt = "Tap to choose a teacher",
+    widgetSchoolIsOver = "School is over",
+    widgetNoMoreClassesToday = "No more classes today"
 )
 
 private val BN_STRINGS = AppStrings(
@@ -399,7 +435,25 @@ private val BN_STRINGS = AppStrings(
     saveToGalleryOption = "গ্যালারিতে সংরক্ষণ করুন",
     savedToGalleryToast = "গ্যালারিতে সংরক্ষণ করা হয়েছে",
     shareSaveFailedToast = "রুটিনের ছবি তৈরি করা যায়নি।",
-    shareFooter = { date -> "আবুতোরাব রুটিন · $date" }
+    shareFooter = { date -> "আবুতোরাব রুটিন · $date" },
+    widgetChooseTeacherTitle = "শিক্ষক নির্বাচন করুন",
+    widgetSearchTeacherHint = "শিক্ষক খুঁজুন...",
+    widgetNoSavedDataTitle = "রুটিন লোড করতে একবার অ্যাপটি খুলুন",
+    widgetNoSavedDataSubtitle = "রুটিন লোড হয়ে গেলে এখান থেকে শিক্ষক নির্বাচন করতে পারবেন।",
+    widgetNoTeacherMatch = "কোনো শিক্ষক পাওয়া যায়নি",
+    widgetStateNow = "চলমান",
+    widgetStateNext = "পরবর্তী",
+    widgetStateFree = "ফ্রি",
+    widgetStateBreak = "বিরতি",
+    widgetStateDone = "সম্পন্ন",
+    widgetStateNoClass = "ক্লাস নেই",
+    widgetOutdated = "পুরানো তথ্য",
+    widgetUntil = { time -> "$time পর্যন্ত" },
+    widgetNoClassesToday = "আজ কোনো ক্লাস নেই",
+    widgetNoUpcomingClass = "ক্লাস শেষ",
+    widgetConfigurePrompt = "শিক্ষক বেছে নিতে ট্যাপ করুন",
+    widgetSchoolIsOver = "আজকের ক্লাস শেষ",
+    widgetNoMoreClassesToday = "আজ আর কোনো ক্লাস নেই"
 )
 
 private fun formatSizeMbNumber(bytes: Long): String {

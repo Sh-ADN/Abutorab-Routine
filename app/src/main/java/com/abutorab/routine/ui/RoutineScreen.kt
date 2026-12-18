@@ -127,7 +127,8 @@ fun RoutineApp(
     onThemeToggle: () -> Unit,
     onLanguageToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    updateViewModel: UpdateViewModel? = null
+    updateViewModel: UpdateViewModel? = null,
+    openTodayTrigger: Int = 0
 ) {
     val language = LocalLanguage.current
     val strings = appStrings(language)
@@ -171,6 +172,13 @@ fun RoutineApp(
     }
 
     var teacherSubTab by remember(searchMode) { mutableStateOf(TeacherSubTab.WEEK) }
+    var handledTodayTrigger by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openTodayTrigger, searchMode) {
+        if (openTodayTrigger > handledTodayTrigger && searchMode == SearchMode.BY_TEACHER) {
+            teacherSubTab = TeacherSubTab.TODAY
+            handledTodayTrigger = openTodayTrigger
+        }
+    }
 
     val scrollState = rememberScrollState()
     var scrollAreaTopInRoot by remember { mutableFloatStateOf(0f) }
