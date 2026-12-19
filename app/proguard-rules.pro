@@ -57,3 +57,9 @@
 
 # R8 specific
 -dontnote **
+
+# Room-generated database implementations need their no-arg constructor under R8 full mode (WorkManager's WorkDatabase_Impl)
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class androidx.work.impl.WorkDatabase_Impl { <init>(); }
+# WorkManager creates workers (including Glance's) by reflection
+-keepclassmembers class * extends androidx.work.ListenableWorker { public <init>(android.content.Context, androidx.work.WorkerParameters); }
