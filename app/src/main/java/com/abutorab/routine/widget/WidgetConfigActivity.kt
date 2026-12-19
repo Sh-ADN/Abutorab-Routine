@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import com.abutorab.routine.CrashReporter
 import com.abutorab.routine.Language
 import com.abutorab.routine.LocalLanguage
 import com.abutorab.routine.MessageStateBox
@@ -76,6 +77,7 @@ import com.abutorab.routine.ui.theme.MyApplicationTheme
 import com.abutorab.routine.ui.theme.Radii
 import com.abutorab.routine.ui.theme.Spacing
 import com.abutorab.routine.ui.theme.appTypeScale
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.launch
 
 class WidgetConfigActivity : ComponentActivity() {
@@ -157,6 +159,11 @@ private fun WidgetConfigScreen(
     val lineHeight = if (language == Language.BN) 1.45.em else 1.3.em
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
+    val configExceptionHandler = remember(context) {
+        CoroutineExceptionHandler { _, throwable ->
+            CrashReporter.recordNonFatal(context.applicationContext, "WidgetConfigActivity", throwable)
+        }
+    }
 
     var isLoading by remember { mutableStateOf(true) }
     var teachers by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -341,7 +348,7 @@ private fun WidgetConfigScreen(
                                                 .clickable(enabled = !isSaving) {
                                                     if (!isSaving) {
                                                         isSaving = true
-                                                        scope.launch {
+                                                        scope.launch(configExceptionHandler) {
                                                             onSelectTeacher(teacher)
                                                         }
                                                     }

@@ -51,27 +51,39 @@ class MainActivity : ComponentActivity() {
     private var openTodayTrigger by mutableStateOf(0)
 
     private fun handleWidgetIntent(intent: Intent?) {
-        if (intent == null) return
-        val teacher = intent.getStringExtra(NowWidget.EXTRA_OPEN_TEACHER)?.takeIf { it.isNotBlank() }
-        val openToday = intent.getBooleanExtra(NowWidget.EXTRA_OPEN_TODAY, false)
-        if (teacher != null) {
-            viewModel.setMode(SearchMode.BY_TEACHER)
-            viewModel.setQuery(teacher)
-            intent.removeExtra(NowWidget.EXTRA_OPEN_TEACHER)
-        }
-        if (openToday) {
-            openTodayTrigger++
-            intent.removeExtra(NowWidget.EXTRA_OPEN_TODAY)
+        runCatching {
+            if (intent == null) return@runCatching
+            val teacher = intent.getStringExtra(NowWidget.EXTRA_OPEN_TEACHER)?.takeIf { it.isNotBlank() }
+            val openToday = intent.getBooleanExtra(NowWidget.EXTRA_OPEN_TODAY, false)
+            if (teacher != null) {
+                viewModel.setMode(SearchMode.BY_TEACHER)
+                viewModel.setQuery(teacher)
+                intent.removeExtra(NowWidget.EXTRA_OPEN_TEACHER)
+            }
+            if (openToday) {
+                openTodayTrigger++
+                intent.removeExtra(NowWidget.EXTRA_OPEN_TODAY)
+            }
+        }.onFailure { throwable ->
+            CrashReporter.recordNonFatal(applicationContext, "MainActivity.handleWidgetIntent", throwable)
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleWidgetIntent(intent)
+        runCatching { handleWidgetIntent(intent) }.onFailure { throwable ->
+            CrashReporter.recordNonFatal(applicationContext, "MainActivity.onNewIntent", throwable)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (CrashReporter.hasPendingReport(this)) {
+            super.onCreate(savedInstanceState)
+            startActivity(Intent(this, CrashReportActivity::class.java))
+            finish()
+            return
+        }
         var keepSplashScreen = true
         installSplashScreen().setKeepOnScreenCondition { keepSplashScreen }
         lifecycleScope.launch {
@@ -82,7 +94,9 @@ class MainActivity : ComponentActivity() {
         }
         super.onCreate(savedInstanceState)
 
-        handleWidgetIntent(intent)
+        runCatching { handleWidgetIntent(intent) }.onFailure { throwable ->
+            CrashReporter.recordNonFatal(applicationContext, "MainActivity.onCreate.handleWidgetIntent", throwable)
+        }
 
         val initialSyncMillis = viewModel.refreshStatus.value.lastUpdatedMillis
         updateViewModel.ensureSyncBaseline(initialSyncMillis)
@@ -98,7 +112,10 @@ class MainActivity : ComponentActivity() {
                             status.lastUpdatedMillis != lastWidgetSyncMillis
                         ) {
                             lastWidgetSyncMillis = status.lastUpdatedMillis
-                            WidgetUpdater.launchUpdateAll(applicationContext)
+                            runCatching { WidgetUpdater.launchUpdateAll(applicationContext) }
+                                .onFailure { throwable ->
+                                    CrashReporter.recordNonFatal(applicationContext, "MainActivity.sync.launchUpdateAll", throwable)
+                                }
                         }
                     }
                 }
@@ -119,11 +136,14 @@ class MainActivity : ComponentActivity() {
             var language by remember {
                 mutableStateOf(Language.fromPref(appPrefs.getString("language", Language.EN.prefValue)))
             }
-            val onLanguageToggle = {
+            val onLanguageToggle: () -> Unit = {
                 val next = if (language == Language.EN) Language.BN else Language.EN
                 language = next
                 appPrefs.edit().putString("language", next.prefValue).apply()
-                WidgetUpdater.launchUpdateAll(applicationContext)
+                runCatching { WidgetUpdater.launchUpdateAll(applicationContext) }
+                    .onFailure { throwable ->
+                        CrashReporter.recordNonFatal(applicationContext, "MainActivity.language.launchUpdateAll", throwable)
+                    }
             }
             var darkTheme by remember {
                 mutableStateOf(
