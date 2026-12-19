@@ -35,6 +35,18 @@
             android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar" />
 
         <activity
+            android:name=".CrashLogActivity"
+            android:exported="true"
+            android:label="Routine crash log"
+            android:process=":crashlog"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".widget.WidgetConfigActivity"
             android:exported="true"
             android:label="@string/widget_now_label"
