@@ -53,6 +53,11 @@ jobs:
           echo "VERSION_CODE=${VERSION_CODE}" >> $GITHUB_ENV
           echo "APK_SHA256=${APK_SHA256}" >> $GITHUB_ENV
 
+      - name: Show signing certificate
+        run: |
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/Abutorab-Routine.apk
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:

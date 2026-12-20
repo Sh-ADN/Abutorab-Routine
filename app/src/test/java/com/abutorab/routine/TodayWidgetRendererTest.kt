@@ -60,10 +60,10 @@ class TodayWidgetRendererTest {
     }
 
     @Test
-    fun computeRowCapacity_usesHeader44AndRow30WithFallback() {
+    fun computeRowCapacity_usesHeader50AndRow33WithFallback() {
         assertEquals(6, TodayWidgetRenderer.computeRowCapacity(0))
         assertEquals(6, TodayWidgetRenderer.computeRowCapacity(250))
-        assertEquals(8, TodayWidgetRenderer.computeRowCapacity(284))
+        assertEquals(8, TodayWidgetRenderer.computeRowCapacity(314))
         assertEquals(1, TodayWidgetRenderer.computeRowCapacity(50))
         assertEquals(1, TodayWidgetRenderer.computeRowCapacity(10))
     }
@@ -84,6 +84,7 @@ class TodayWidgetRendererTest {
             isOutdated = true
         )
         assertEquals(en.widgetConfigurePrompt, noTeacher.centerMessage)
+        assertNull(noTeacher.classesChipText)
         assertNull(noTeacher.outdatedText)
         assertEquals(emptyList<TodayWidgetRow>(), noTeacher.visibleRows)
 
@@ -99,6 +100,7 @@ class TodayWidgetRendererTest {
             isOutdated = true
         )
         assertEquals(en.widgetNoSavedDataTitle, noData.centerMessage)
+        assertNull(noData.classesChipText)
         assertNull(noData.outdatedText)
 
         val weekend = TodayWidgetRenderer.buildViewData(
@@ -122,6 +124,7 @@ class TodayWidgetRendererTest {
             isOutdated = false
         )
         assertEquals(en.widgetNoClassesToday, weekend.centerMessage)
+        assertNull(weekend.classesChipText)
         assertEquals("Sun · IX-B Math · 10:26", weekend.subMessage)
 
         val sampleRows = (1..8).map { index ->
@@ -159,7 +162,17 @@ class TodayWidgetRendererTest {
         )
         assertNull(active.centerMessage)
         assertEquals(en.widgetOutdated, active.outdatedText)
-        assertEquals("Sunday, 13 Dec", active.dayDateLabel)
+        assertEquals("Sunday · 13 Dec", active.dayDateLabel)
+        assertEquals("7 classes", active.classesChipText)
         assertEquals(listOf("P3", "P4", "Break", "P6"), active.visibleRows.map { it.periodLabel })
+
+        val bn = appStrings(Language.BN)
+        assertEquals("৫টি ক্লাস", bn.widgetTodayClassesChip(5))
+        assertEquals("খালি পিরিয়ড", bn.widgetTodayFreePeriod)
+        assertEquals("চলছে · ০৩:২০", bn.widgetTodayNowUntil("০৩:২০"))
+        assertEquals("5 classes", en.widgetTodayClassesChip(5))
+        assertEquals("1 class", en.widgetTodayClassesChip(1))
+        assertEquals("Free period", en.widgetTodayFreePeriod)
+        assertEquals("now · 03:20", en.widgetTodayNowUntil("03:20"))
     }
 }

@@ -8,7 +8,12 @@
     <color name="widget_now_bg">#FF1E293B</color>
     <color name="widget_break">#FF30271E</color>
     <color name="widget_on_primary">#FF101B2B</color>
-    <color name="widget_accent">#FFC8A66D</color>
+    <color name="widget_accent">#FFD0AD72</color>
     <color name="widget_accent_text">#FFD9B981</color>
     <color name="widget_danger">#FFF97066</color>
+    <color name="widget_header">#FF101B2B</color>
+    <color name="widget_header_sub">#FFA9C3DD</color>
+    <color name="widget_header_chip">#FF26394F</color>
+    <color name="widget_bar_next">#FF6F8196</color>
+    <color name="widget_bar_done">#FF304052</color>
 </resources>

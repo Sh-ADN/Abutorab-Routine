@@ -1,62 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_today_row_outer"
     android:layout_width="match_parent"
-    android:layout_height="30dp"
-    android:paddingBottom="2dp">
+    android:layout_height="33dp"
+    android:orientation="vertical">
 
     <LinearLayout
         android:id="@+id/widget_today_row_root"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="32dp"
         android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="6dp">
+        android:paddingHorizontal="10dp">
 
-        <!-- Left primary accent bar for the current row (FrameLayout for API 26+ RemoteViews safety) -->
+        <!-- 4dp rounded left status bar (FrameLayout for RemoteViews compatibility) -->
         <FrameLayout
             android:id="@+id/widget_today_row_bar"
-            android:layout_width="3dp"
+            android:layout_width="4dp"
             android:layout_height="match_parent"
             android:layout_marginVertical="5dp"
-            android:layout_marginEnd="5dp"
-            android:background="@drawable/widget_left_bar"
-            android:visibility="gone" />
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/widget_today_bar_done" />
 
-        <!-- Time column (11sp) with XML-only color variants -->
+        <!-- Start time: 12sp bold, XML-only colour variants -->
         <TextView
             android:id="@+id/widget_today_row_time_now"
-            android:layout_width="40dp"
+            android:layout_width="42dp"
             android:layout_height="wrap_content"
             android:maxLines="1"
             android:textColor="@color/widget_primary"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
         <TextView
-            android:id="@+id/widget_today_row_time_normal"
-            android:layout_width="40dp"
+            android:id="@+id/widget_today_row_time_next"
+            android:layout_width="42dp"
             android:layout_height="wrap_content"
             android:maxLines="1"
             android:textColor="@color/widget_text"
-            android:textSize="11sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
         <TextView
             android:id="@+id/widget_today_row_time_dim"
-            android:layout_width="40dp"
+            android:layout_width="42dp"
             android:layout_height="wrap_content"
             android:maxLines="1"
             android:textColor="@color/widget_text_secondary"
-            android:textSize="11sp"
+            android:textSize="12sp"
+            android:textStyle="bold"
             android:visibility="gone" />
 
-        <!-- Content column (14sp): active/upcoming lesson, break, or dim Free/Done text -->
+        <!-- Center content: NOW lesson -->
         <LinearLayout
-            android:id="@+id/widget_today_row_lesson_group"
+            android:id="@+id/widget_today_row_lesson_now"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
@@ -67,105 +67,140 @@
             android:visibility="gone">
 
             <TextView
-                android:id="@+id/widget_today_row_class"
+                android:id="@+id/widget_today_row_class_now"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/widget_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_today_row_subject_now"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:textColor="@color/widget_text"
-                android:textSize="14sp"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- Center content: NEXT/upcoming lesson -->
+        <LinearLayout
+            android:id="@+id/widget_today_row_lesson_next"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/widget_today_row_class_next"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/widget_text"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/widget_today_row_subject"
+                android:id="@+id/widget_today_row_subject_next"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="5dp"
+                android:layout_marginStart="6dp"
                 android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="@color/widget_text"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- Center content: DONE lesson (class code stays bold, secondary colour) -->
+        <LinearLayout
+            android:id="@+id/widget_today_row_lesson_done"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:baselineAligned="false"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/widget_today_row_class_done"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="@color/widget_text_secondary"
-                android:textSize="14sp" />
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_today_row_subject_done"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:maxLines="1"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- Center content: Break / Free period (normal weight, secondary colour) -->
         <TextView
-            android:id="@+id/widget_today_row_dim_text"
+            android:id="@+id/widget_today_row_plain_text"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:fontFamily="sans-serif"
             android:maxLines="1"
             android:textColor="@color/widget_text_secondary"
-            android:textSize="14sp"
+            android:textSize="13sp"
+            android:textStyle="normal"
             android:visibility="gone" />
 
+        <!-- Right-aligned end time: normal secondary 11sp or bold primary "now · HH:MM" -->
         <TextView
-            android:id="@+id/widget_today_row_break_text"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
-            android:maxLines="1"
-            android:textColor="@color/widget_accent_text"
-            android:textSize="14sp"
-            android:visibility="gone" />
-
-        <!-- Right state mark variants -->
-        <TextView
-            android:id="@+id/widget_today_row_mark_now"
+            android:id="@+id/widget_today_row_end"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:background="@drawable/widget_pill_now"
+            android:layout_marginStart="6dp"
             android:maxLines="1"
-            android:paddingHorizontal="5dp"
-            android:paddingVertical="1dp"
-            android:textColor="@color/widget_on_primary"
-            android:textSize="9sp"
-            android:textStyle="bold"
+            android:textColor="@color/widget_text_secondary"
+            android:textSize="11sp"
             android:visibility="gone" />
 
         <TextView
-            android:id="@+id/widget_today_row_mark_next"
+            android:id="@+id/widget_today_row_end_now"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:background="@drawable/widget_pill_next"
+            android:layout_marginStart="6dp"
             android:maxLines="1"
-            android:paddingHorizontal="5dp"
-            android:paddingVertical="1dp"
             android:textColor="@color/widget_primary"
-            android:textSize="9sp"
+            android:textSize="11sp"
             android:textStyle="bold"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/widget_today_row_mark_break"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:background="@drawable/widget_pill_break"
-            android:maxLines="1"
-            android:paddingHorizontal="5dp"
-            android:paddingVertical="1dp"
-            android:textColor="@color/widget_on_primary"
-            android:textSize="9sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/widget_today_row_mark_done"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:maxLines="1"
-            android:text="✓"
-            android:textColor="@color/widget_text_secondary"
-            android:textSize="10sp"
             android:visibility="gone" />
     </LinearLayout>
-</FrameLayout>
+
+    <!-- 1dp row divider -->
+    <FrameLayout
+        android:id="@+id/widget_today_row_divider"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/widget_border" />
+</LinearLayout>

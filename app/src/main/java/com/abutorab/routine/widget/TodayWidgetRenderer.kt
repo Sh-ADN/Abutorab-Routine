@@ -37,6 +37,7 @@ fun <T> visibleTodayRows(rows: List<T>, currentIndex: Int, capacity: Int): List<
 data class TodayWidgetViewData(
     val teacherLabel: String,
     val dayDateLabel: String,
+    val classesChipText: String?,
     val outdatedText: String?,
     val centerMessage: String?,
     val subMessage: String?,
@@ -45,8 +46,8 @@ data class TodayWidgetViewData(
 
 object TodayWidgetRenderer {
 
-    const val HEADER_HEIGHT_DP = 44
-    const val ROW_HEIGHT_DP = 30
+    const val HEADER_HEIGHT_DP = 50
+    const val ROW_HEIGHT_DP = 33
     const val DEFAULT_MAX_HEIGHT_DP = 250
 
     fun computeRowCapacity(
@@ -69,7 +70,7 @@ object TodayWidgetRenderer {
         strings: AppStrings,
         isOutdated: Boolean
     ): TodayWidgetViewData {
-        val dayDateLabel = if (dayLabel.isNotBlank()) "$dayLabel, $dateLabel" else dateLabel
+        val dayDateLabel = if (dayLabel.isNotBlank()) "$dayLabel · $dateLabel" else dateLabel
         val outdatedText = if (isOutdated && hasSavedData && !teacher.isNullOrBlank()) {
             strings.widgetOutdated
         } else {
@@ -80,6 +81,7 @@ object TodayWidgetRenderer {
             return TodayWidgetViewData(
                 teacherLabel = "",
                 dayDateLabel = dayDateLabel,
+                classesChipText = null,
                 outdatedText = null,
                 centerMessage = strings.widgetConfigurePrompt,
                 subMessage = null,
@@ -91,6 +93,7 @@ object TodayWidgetRenderer {
             return TodayWidgetViewData(
                 teacherLabel = teacher,
                 dayDateLabel = dayDateLabel,
+                classesChipText = null,
                 outdatedText = null,
                 centerMessage = strings.widgetNoSavedDataTitle,
                 subMessage = null,
@@ -110,6 +113,7 @@ object TodayWidgetRenderer {
             return TodayWidgetViewData(
                 teacherLabel = teacher,
                 dayDateLabel = dayDateLabel,
+                classesChipText = null,
                 outdatedText = outdatedText,
                 centerMessage = strings.widgetNoClassesToday,
                 subMessage = subMessage,
@@ -121,10 +125,12 @@ object TodayWidgetRenderer {
             if (nowIdx >= 0) nowIdx else model.rows.indexOfFirst { it.isNext }
         }
         val rowsToShow = visibleTodayRows(model.rows, currentIndex, capacity)
+        val classCount = model.rows.count { it.slotType == TimelineSlotType.LESSON }
 
         return TodayWidgetViewData(
             teacherLabel = teacher,
             dayDateLabel = dayDateLabel,
+            classesChipText = strings.widgetTodayClassesChip(classCount),
             outdatedText = outdatedText,
             centerMessage = null,
             subMessage = null,
@@ -183,6 +189,13 @@ object TodayWidgetRenderer {
         views.setTextViewText(R.id.widget_today_teacher, data.teacherLabel)
         views.setTextViewText(R.id.widget_today_day_date, data.dayDateLabel)
 
+        if (!data.classesChipText.isNullOrEmpty()) {
+            views.setTextViewText(R.id.widget_today_chip, data.classesChipText)
+            views.setViewVisibility(R.id.widget_today_chip, View.VISIBLE)
+        } else {
+            views.setViewVisibility(R.id.widget_today_chip, View.GONE)
+        }
+
         if (!data.outdatedText.isNullOrEmpty()) {
             views.setTextViewText(R.id.widget_today_outdated, data.outdatedText)
             views.setViewVisibility(R.id.widget_today_outdated, View.VISIBLE)
@@ -208,8 +221,15 @@ object TodayWidgetRenderer {
         } else {
             views.setViewVisibility(R.id.widget_today_message_group, View.GONE)
             views.setViewVisibility(R.id.widget_today_rows, View.VISIBLE)
-            for (row in data.visibleRows) {
-                val rowViews = buildRowViews(context, row, strings, pendingIntent)
+            val lastIndex = data.visibleRows.lastIndex
+            data.visibleRows.forEachIndexed { index, row ->
+                val rowViews = buildRowViews(
+                    context = context,
+                    row = row,
+                    strings = strings,
+                    pendingIntent = pendingIntent,
+                    showDivider = index < lastIndex
+                )
                 views.addView(R.id.widget_today_rows, rowViews)
             }
         }
@@ -221,26 +241,33 @@ object TodayWidgetRenderer {
         context: Context,
         row: TodayWidgetRow,
         strings: AppStrings,
-        pendingIntent: PendingIntent
+        pendingIntent: PendingIntent,
+        showDivider: Boolean
     ): RemoteViews {
         val rowViews = RemoteViews(context.packageName, R.layout.widget_today_row)
         rowViews.setOnClickPendingIntent(R.id.widget_today_row_root, pendingIntent)
 
+        // Row background (XML colour resources only)
         val bgRes = when {
-            row.isNow -> R.drawable.widget_row_now_bg
-            row.slotType == TimelineSlotType.BREAK -> R.drawable.widget_row_break_bg
+            row.isNow -> R.color.widget_now_bg
+            row.slotType == TimelineSlotType.BREAK -> R.color.widget_break
             else -> 0
         }
         rowViews.setInt(R.id.widget_today_row_root, "setBackgroundResource", bgRes)
-        rowViews.setViewVisibility(
-            R.id.widget_today_row_bar,
-            if (row.isNow) View.VISIBLE else View.GONE
-        )
 
-        // Time column (11sp) with XML-only color variants
-        val isDimRow = row.isDone || row.slotType == TimelineSlotType.FREE
+        // Left 4dp rounded status bar per state
+        val barRes = when {
+            row.isNow -> R.drawable.widget_today_bar_now
+            row.slotType == TimelineSlotType.BREAK -> R.drawable.widget_today_bar_break
+            row.slotType == TimelineSlotType.FREE || row.isDone -> R.drawable.widget_today_bar_done
+            else -> R.drawable.widget_today_bar_next
+        }
+        rowViews.setInt(R.id.widget_today_row_bar, "setBackgroundResource", barRes)
+
+        // Start time (12sp bold) with XML-only colour variants
+        val isDimRow = row.isDone || row.slotType == TimelineSlotType.FREE || row.slotType == TimelineSlotType.BREAK
         rowViews.setViewVisibility(R.id.widget_today_row_time_now, View.GONE)
-        rowViews.setViewVisibility(R.id.widget_today_row_time_normal, View.GONE)
+        rowViews.setViewVisibility(R.id.widget_today_row_time_next, View.GONE)
         rowViews.setViewVisibility(R.id.widget_today_row_time_dim, View.GONE)
         when {
             row.isNow -> {
@@ -252,65 +279,67 @@ object TodayWidgetRenderer {
                 rowViews.setViewVisibility(R.id.widget_today_row_time_dim, View.VISIBLE)
             }
             else -> {
-                rowViews.setTextViewText(R.id.widget_today_row_time_normal, row.startTime)
-                rowViews.setViewVisibility(R.id.widget_today_row_time_normal, View.VISIBLE)
+                rowViews.setTextViewText(R.id.widget_today_row_time_next, row.startTime)
+                rowViews.setViewVisibility(R.id.widget_today_row_time_next, View.VISIBLE)
             }
         }
 
-        // Content column (14sp)
-        rowViews.setViewVisibility(R.id.widget_today_row_lesson_group, View.GONE)
-        rowViews.setViewVisibility(R.id.widget_today_row_dim_text, View.GONE)
-        rowViews.setViewVisibility(R.id.widget_today_row_break_text, View.GONE)
+        // Center content (13sp: lessons bold class + medium subject; break & free normal weight secondary)
+        rowViews.setViewVisibility(R.id.widget_today_row_lesson_now, View.GONE)
+        rowViews.setViewVisibility(R.id.widget_today_row_lesson_next, View.GONE)
+        rowViews.setViewVisibility(R.id.widget_today_row_lesson_done, View.GONE)
+        rowViews.setViewVisibility(R.id.widget_today_row_plain_text, View.GONE)
         when (row.slotType) {
             TimelineSlotType.BREAK -> {
-                rowViews.setTextViewText(R.id.widget_today_row_break_text, strings.tableBreakHeader)
-                rowViews.setViewVisibility(R.id.widget_today_row_break_text, View.VISIBLE)
+                rowViews.setTextViewText(R.id.widget_today_row_plain_text, strings.tableBreakHeader)
+                rowViews.setViewVisibility(R.id.widget_today_row_plain_text, View.VISIBLE)
             }
             TimelineSlotType.FREE -> {
-                rowViews.setTextViewText(R.id.widget_today_row_dim_text, strings.widgetStateFree)
-                rowViews.setViewVisibility(R.id.widget_today_row_dim_text, View.VISIBLE)
+                rowViews.setTextViewText(R.id.widget_today_row_plain_text, strings.widgetTodayFreePeriod)
+                rowViews.setViewVisibility(R.id.widget_today_row_plain_text, View.VISIBLE)
             }
             TimelineSlotType.LESSON -> {
                 val classCode = row.classCode.orEmpty()
                 val subject = row.subject.orEmpty()
-                if (row.isDone && !row.isNow) {
-                    val summary = listOf(classCode, subject).filter { it.isNotEmpty() }.joinToString(" · ")
-                    rowViews.setTextViewText(R.id.widget_today_row_dim_text, summary)
-                    rowViews.setViewVisibility(R.id.widget_today_row_dim_text, View.VISIBLE)
-                } else {
-                    rowViews.setTextViewText(R.id.widget_today_row_class, classCode)
-                    rowViews.setTextViewText(R.id.widget_today_row_subject, subject)
-                    rowViews.setViewVisibility(
-                        R.id.widget_today_row_subject,
-                        if (subject.isNotEmpty()) View.VISIBLE else View.GONE
-                    )
-                    rowViews.setViewVisibility(R.id.widget_today_row_lesson_group, View.VISIBLE)
+                val subjectVis = if (subject.isNotEmpty()) View.VISIBLE else View.GONE
+                when {
+                    row.isNow -> {
+                        rowViews.setTextViewText(R.id.widget_today_row_class_now, classCode)
+                        rowViews.setTextViewText(R.id.widget_today_row_subject_now, subject)
+                        rowViews.setViewVisibility(R.id.widget_today_row_subject_now, subjectVis)
+                        rowViews.setViewVisibility(R.id.widget_today_row_lesson_now, View.VISIBLE)
+                    }
+                    row.isDone -> {
+                        rowViews.setTextViewText(R.id.widget_today_row_class_done, classCode)
+                        rowViews.setTextViewText(R.id.widget_today_row_subject_done, subject)
+                        rowViews.setViewVisibility(R.id.widget_today_row_subject_done, subjectVis)
+                        rowViews.setViewVisibility(R.id.widget_today_row_lesson_done, View.VISIBLE)
+                    }
+                    else -> {
+                        rowViews.setTextViewText(R.id.widget_today_row_class_next, classCode)
+                        rowViews.setTextViewText(R.id.widget_today_row_subject_next, subject)
+                        rowViews.setViewVisibility(R.id.widget_today_row_subject_next, subjectVis)
+                        rowViews.setViewVisibility(R.id.widget_today_row_lesson_next, View.VISIBLE)
+                    }
                 }
             }
         }
 
-        // Right state mark
-        rowViews.setViewVisibility(R.id.widget_today_row_mark_now, View.GONE)
-        rowViews.setViewVisibility(R.id.widget_today_row_mark_next, View.GONE)
-        rowViews.setViewVisibility(R.id.widget_today_row_mark_break, View.GONE)
-        rowViews.setViewVisibility(R.id.widget_today_row_mark_done, View.GONE)
-        when {
-            row.isNow && row.slotType == TimelineSlotType.BREAK -> {
-                rowViews.setTextViewText(R.id.widget_today_row_mark_break, strings.widgetStateBreak)
-                rowViews.setViewVisibility(R.id.widget_today_row_mark_break, View.VISIBLE)
-            }
-            row.isNow -> {
-                rowViews.setTextViewText(R.id.widget_today_row_mark_now, strings.widgetStateNow)
-                rowViews.setViewVisibility(R.id.widget_today_row_mark_now, View.VISIBLE)
-            }
-            row.isNext && row.slotType == TimelineSlotType.LESSON -> {
-                rowViews.setTextViewText(R.id.widget_today_row_mark_next, strings.widgetStateNext)
-                rowViews.setViewVisibility(R.id.widget_today_row_mark_next, View.VISIBLE)
-            }
-            row.isDone && row.slotType == TimelineSlotType.LESSON -> {
-                rowViews.setViewVisibility(R.id.widget_today_row_mark_done, View.VISIBLE)
-            }
+        // Right-aligned end time (11sp secondary, or bold primary "now · HH:MM")
+        if (row.isNow) {
+            rowViews.setViewVisibility(R.id.widget_today_row_end, View.GONE)
+            rowViews.setTextViewText(R.id.widget_today_row_end_now, strings.widgetTodayNowUntil(row.endTime))
+            rowViews.setViewVisibility(R.id.widget_today_row_end_now, View.VISIBLE)
+        } else {
+            rowViews.setViewVisibility(R.id.widget_today_row_end_now, View.GONE)
+            rowViews.setTextViewText(R.id.widget_today_row_end, row.endTime)
+            rowViews.setViewVisibility(R.id.widget_today_row_end, View.VISIBLE)
         }
+
+        rowViews.setViewVisibility(
+            R.id.widget_today_row_divider,
+            if (showDivider) View.VISIBLE else View.GONE
+        )
 
         return rowViews
     }

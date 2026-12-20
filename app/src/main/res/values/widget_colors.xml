@@ -11,4 +11,9 @@
     <color name="widget_accent">#FFA9854A</color>
     <color name="widget_accent_text">#FF7A5F2F</color>
     <color name="widget_danger">#FFB42318</color>
+    <color name="widget_header">#FF10283D</color>
+    <color name="widget_header_sub">#FFA9C3DD</color>
+    <color name="widget_header_chip">#FF2C4258</color>
+    <color name="widget_bar_next">#FF8C9BAA</color>
+    <color name="widget_bar_done">#FFDCE3E9</color>
 </resources>

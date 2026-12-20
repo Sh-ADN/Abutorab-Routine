@@ -155,7 +155,10 @@ data class AppStrings(
     val widgetNoUpcomingClass: String,
     val widgetConfigurePrompt: String,
     val widgetSchoolIsOver: String,
-    val widgetNoMoreClassesToday: String
+    val widgetNoMoreClassesToday: String,
+    val widgetTodayClassesChip: (Int) -> String,
+    val widgetTodayFreePeriod: String,
+    val widgetTodayNowUntil: (String) -> String
 )
 
 private val EN_STRINGS = AppStrings(
@@ -300,7 +303,10 @@ private val EN_STRINGS = AppStrings(
     widgetNoUpcomingClass = "School over",
     widgetConfigurePrompt = "Tap to choose a teacher",
     widgetSchoolIsOver = "School is over",
-    widgetNoMoreClassesToday = "No more classes today"
+    widgetNoMoreClassesToday = "No more classes today",
+    widgetTodayClassesChip = { count -> if (count == 1) "$count class" else "$count classes" },
+    widgetTodayFreePeriod = "Free period",
+    widgetTodayNowUntil = { time -> "now · $time" }
 )
 
 private val BN_STRINGS = AppStrings(
@@ -453,7 +459,10 @@ private val BN_STRINGS = AppStrings(
     widgetNoUpcomingClass = "ক্লাস শেষ",
     widgetConfigurePrompt = "শিক্ষক বেছে নিতে ট্যাপ করুন",
     widgetSchoolIsOver = "আজকের ক্লাস শেষ",
-    widgetNoMoreClassesToday = "আজ আর কোনো ক্লাস নেই"
+    widgetNoMoreClassesToday = "আজ আর কোনো ক্লাস নেই",
+    widgetTodayClassesChip = { count -> "${toBengaliDigits(count.toString())}টি ক্লাস" },
+    widgetTodayFreePeriod = "খালি পিরিয়ড",
+    widgetTodayNowUntil = { time -> "চলছে · $time" }
 )
 
 private fun formatSizeMbNumber(bytes: Long): String {
