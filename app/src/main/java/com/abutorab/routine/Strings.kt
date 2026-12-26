@@ -119,19 +119,11 @@ data class AppStrings(
     val classesCount: (Int) -> String,
     val timelineBreakUntil: (String) -> String,
     val timelineStateNow: (Int) -> String,
-    val updateAvailableWithSize: (String) -> String,
+    val updateNewVersionAvailable: String,
     val updateDownloadButton: String,
-    val updateDownloadingWithPercent: (Int?) -> String,
-    val updateReadyTitle: (String) -> String,
-    val updateInstallButton: String,
     val updateWhatsNewButton: String,
     val updateWhatsNewTitle: String,
     val updateDefaultNotes: String,
-    val updatePermissionTitle: String,
-    val updatePermissionMessage: String,
-    val updateOpenSettingsButton: String,
-    val updateCancelButton: String,
-    val updateSizeMb: (Long) -> String,
     val shareRoutineDesc: String,
     val shareOption: String,
     val saveToGalleryOption: String,
@@ -263,23 +255,11 @@ private val EN_STRINGS = AppStrings(
     classesCount = { count -> if (count == 1) "$count class" else "$count classes" },
     timelineBreakUntil = { time -> "Break · until $time" },
     timelineStateNow = { mins -> "Now, $mins min left" },
-    updateAvailableWithSize = { size -> "Update available ($size)" },
+    updateNewVersionAvailable = "New version available",
     updateDownloadButton = "Download",
-    updateDownloadingWithPercent = { pct ->
-        if (pct != null) "Downloading update ($pct%)" else "Downloading update"
-    },
-    updateReadyTitle = { tag ->
-        if (tag.isNotBlank()) "Update ready ($tag)" else "Update ready"
-    },
-    updateInstallButton = "Install",
     updateWhatsNewButton = "What's new",
     updateWhatsNewTitle = "What's new",
     updateDefaultNotes = "Improvements and fixes.",
-    updatePermissionTitle = "Allow app installation",
-    updatePermissionMessage = "To install the update, allow this app to install packages in Settings. Installation will continue when you return.",
-    updateOpenSettingsButton = "Open settings",
-    updateCancelButton = "Cancel",
-    updateSizeMb = { bytes -> "${formatSizeMbNumber(bytes)} MB" },
     shareRoutineDesc = "Share or save routine",
     shareOption = "Share",
     saveToGalleryOption = "Save to gallery",
@@ -415,27 +395,11 @@ private val BN_STRINGS = AppStrings(
     classesCount = { count -> "${toBengaliDigits(count.toString())}টি ক্লাস" },
     timelineBreakUntil = { time -> "বিরতি · ${toBengaliDigits(time)} পর্যন্ত" },
     timelineStateNow = { mins -> "চলমান, ${toBengaliDigits(mins.toString())} মিনিট বাকি" },
-    updateAvailableWithSize = { size -> "আপডেট পাওয়া গেছে ($size)" },
+    updateNewVersionAvailable = "নতুন সংস্করণ পাওয়া গেছে",
     updateDownloadButton = "ডাউনলোড",
-    updateDownloadingWithPercent = { pct ->
-        if (pct != null) {
-            "আপডেট ডাউনলোড হচ্ছে (${toBengaliDigits(pct.toString())}%)"
-        } else {
-            "আপডেট ডাউনলোড হচ্ছে"
-        }
-    },
-    updateReadyTitle = { tag ->
-        if (tag.isNotBlank()) "আপডেট প্রস্তুত (${toBengaliDigits(tag)})" else "আপডেট প্রস্তুত"
-    },
-    updateInstallButton = "ইনস্টল",
     updateWhatsNewButton = "নতুন কী আছে",
     updateWhatsNewTitle = "নতুন কী আছে",
     updateDefaultNotes = "উন্নতি ও ত্রুটি সংশোধন।",
-    updatePermissionTitle = "অ্যাপ ইনস্টলের অনুমতি দিন",
-    updatePermissionMessage = "আপডেট ইনস্টল করতে সেটিংস থেকে এই অ্যাপটিকে অ্যাপ ইনস্টল করার অনুমতি দিন। ফিরে এলে ইনস্টলেশন শুরু হবে।",
-    updateOpenSettingsButton = "সেটিংস খুলুন",
-    updateCancelButton = "বাতিল",
-    updateSizeMb = { bytes -> "${toBengaliDigits(formatSizeMbNumber(bytes))} মে.বা." },
     shareRoutineDesc = "রুটিন শেয়ার বা সংরক্ষণ করুন",
     shareOption = "শেয়ার",
     saveToGalleryOption = "গ্যালারিতে সংরক্ষণ করুন",
@@ -464,11 +428,6 @@ private val BN_STRINGS = AppStrings(
     widgetTodayFreePeriod = "খালি পিরিয়ড",
     widgetTodayNowUntil = { time -> "চলছে · $time" }
 )
-
-private fun formatSizeMbNumber(bytes: Long): String {
-    val mb = (bytes.toDouble() / (1024.0 * 1024.0)).coerceAtLeast(0.1)
-    return String.format(Locale.US, "%.1f", mb).removeSuffix(".0")
-}
 
 fun appStrings(language: Language): AppStrings =
     if (language == Language.BN) BN_STRINGS else EN_STRINGS

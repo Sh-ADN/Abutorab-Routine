@@ -4,10 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -104,6 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.abutorab.routine.data.FetchFailure
+import com.abutorab.routine.data.UpdateChecker
 import com.abutorab.routine.ui.RoutineUiState
 import com.abutorab.routine.ui.RoutineViewModel
 import com.abutorab.routine.ui.SearchMode
@@ -143,14 +141,7 @@ fun RoutineApp(
     val refreshStatus by viewModel.refreshStatus.collectAsState()
     val updateState by (updateViewModel?.uiState?.collectAsState()
         ?: remember { mutableStateOf<UpdateUiState>(UpdateUiState.Hidden) })
-    val showInstallPermissionRationale by (updateViewModel?.showPermissionRationale?.collectAsState()
-        ?: remember { mutableStateOf(false) })
     val context = LocalContext.current
-    val installPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) {
-        updateViewModel?.onReturnedFromInstallSettings()
-    }
 
     var previousMode by rememberSaveable { mutableStateOf<String?>(null) }
     var previousQuery by rememberSaveable { mutableStateOf<String?>(null) }
@@ -243,22 +234,16 @@ fun RoutineApp(
 
             UpdateBanner(
                 updateState = updateState,
-                showPermissionRationale = showInstallPermissionRationale,
-                onDownloadClick = { updateViewModel?.onDownloadClicked() },
-                onInstallClick = { updateViewModel?.onInstallClicked() },
-                onConfirmPermissionSettings = {
-                    updateViewModel?.markOpeningInstallSettings()
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}")
-                    )
-                    try {
-                        installPermissionLauncher.launch(intent)
-                    } catch (_: Exception) {
-                        updateViewModel?.dismissPermissionRationale()
+                onDownloadClick = { url ->
+                    if (UpdateChecker.isHttpsUrl(url)) {
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            context.startActivity(intent)
+                        }
                     }
-                },
-                onDismissPermissionRationale = { updateViewModel?.dismissPermissionRationale() }
+                }
             )
 
             Spacer(modifier = Modifier.height(Spacing.sm))

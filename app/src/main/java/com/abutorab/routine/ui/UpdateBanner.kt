@@ -3,8 +3,6 @@ package com.abutorab.routine
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,13 +24,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.DownloadDone
-import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,16 +53,11 @@ import com.abutorab.routine.ui.theme.Radii
 import com.abutorab.routine.ui.theme.Spacing
 import com.abutorab.routine.ui.theme.appTypeScale
 import com.abutorab.routine.ui.theme.rememberReduceMotion
-import kotlin.math.roundToInt
 
 @Composable
 fun UpdateBanner(
     updateState: UpdateUiState,
-    showPermissionRationale: Boolean,
-    onDownloadClick: () -> Unit,
-    onInstallClick: () -> Unit,
-    onConfirmPermissionSettings: () -> Unit,
-    onDismissPermissionRationale: () -> Unit,
+    onDownloadClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val language = LocalLanguage.current
@@ -81,40 +70,17 @@ fun UpdateBanner(
 
     val activeRelease: UpdateReleaseInfo? = when (updateState) {
         is UpdateUiState.Available -> updateState.release
-        is UpdateUiState.Downloading -> updateState.release
-        is UpdateUiState.Ready -> updateState.release
         is UpdateUiState.Hidden -> null
     }
 
     AnimatedVisibility(
-        visible = updateState !is UpdateUiState.Hidden,
+        visible = updateState is UpdateUiState.Available,
         enter = if (reduceMotion) EnterTransition.None else fadeIn(tween(200)) + expandVertically(tween(200)),
         exit = if (reduceMotion) ExitTransition.None else fadeOut(tween(150)) + shrinkVertically(tween(200)),
         modifier = modifier.fillMaxWidth()
     ) {
         if (activeRelease != null) {
-            val statusTitle = when (updateState) {
-                is UpdateUiState.Available -> {
-                    val sizeText = strings.updateSizeMb(updateState.release.sizeBytes)
-                    strings.updateAvailableWithSize(sizeText)
-                }
-                is UpdateUiState.Downloading -> {
-                    val pct = updateState.progress?.let { (it * 100f).roundToInt().coerceIn(0, 100) }
-                    strings.updateDownloadingWithPercent(pct)
-                }
-                is UpdateUiState.Ready -> {
-                    val label = updateState.release.tagName.removePrefix("v")
-                    strings.updateReadyTitle(label)
-                }
-                is UpdateUiState.Hidden -> ""
-            }
-
-            val leadingIcon = when (updateState) {
-                is UpdateUiState.Available -> Icons.Outlined.Download
-                is UpdateUiState.Downloading -> Icons.Outlined.SystemUpdate
-                is UpdateUiState.Ready -> Icons.Outlined.DownloadDone
-                is UpdateUiState.Hidden -> Icons.Outlined.SystemUpdate
-            }
+            val statusTitle = strings.updateNewVersionAvailable
 
             Surface(
                 modifier = Modifier
@@ -139,9 +105,9 @@ fun UpdateBanner(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = leadingIcon,
+                            imageVector = Icons.Outlined.Download,
                             contentDescription = null,
-                            tint = if (updateState is UpdateUiState.Ready) appColors.success else appColors.primary,
+                            tint = appColors.primary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(Spacing.sm))
@@ -153,36 +119,6 @@ fun UpdateBanner(
                                 .weight(1f)
                                 .clearAndSetSemantics {}
                         )
-                    }
-
-                    if (updateState is UpdateUiState.Downloading) {
-                        Spacer(modifier = Modifier.height(Spacing.sm))
-                        val progressValue = updateState.progress
-                        if (progressValue != null) {
-                            val animatedProgress by animateFloatAsState(
-                                targetValue = progressValue.coerceIn(0f, 1f),
-                                animationSpec = if (reduceMotion) snap() else tween(durationMillis = 150),
-                                label = "UpdateDownloadProgress"
-                            )
-                            LinearProgressIndicator(
-                                progress = { animatedProgress },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clearAndSetSemantics {},
-                                color = appColors.primary,
-                                trackColor = appColors.border
-                            )
-                        } else {
-                            LinearProgressIndicator(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                                    .clearAndSetSemantics {},
-                                color = appColors.primary,
-                                trackColor = appColors.border
-                            )
-                        }
                     }
 
                     Row(
@@ -206,44 +142,23 @@ fun UpdateBanner(
                             )
                         }
 
-                        if (updateState is UpdateUiState.Available) {
-                            Spacer(modifier = Modifier.width(Spacing.sm))
-                            Button(
-                                onClick = onDownloadClick,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("update_download_button"),
-                                shape = RoundedCornerShape(Radii.control),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = appColors.primary,
-                                    contentColor = appColors.surface
-                                ),
-                                contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.xs)
-                            ) {
-                                Text(
-                                    text = strings.updateDownloadButton,
-                                    style = typeScale.label.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                )
-                            }
-                        } else if (updateState is UpdateUiState.Ready) {
-                            Spacer(modifier = Modifier.width(Spacing.sm))
-                            Button(
-                                onClick = onInstallClick,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("update_install_button"),
-                                shape = RoundedCornerShape(Radii.control),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = appColors.primary,
-                                    contentColor = appColors.surface
-                                ),
-                                contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.xs)
-                            ) {
-                                Text(
-                                    text = strings.updateInstallButton,
-                                    style = typeScale.label.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                )
-                            }
+                        Spacer(modifier = Modifier.width(Spacing.sm))
+                        Button(
+                            onClick = { onDownloadClick(activeRelease.downloadUrl) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("update_download_button"),
+                            shape = RoundedCornerShape(Radii.control),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = appColors.primary,
+                                contentColor = appColors.surface
+                            ),
+                            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.xs)
+                        ) {
+                            Text(
+                                text = strings.updateDownloadButton,
+                                style = typeScale.label.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            )
                         }
                     }
                 }
@@ -282,57 +197,6 @@ fun UpdateBanner(
                         text = strings.close,
                         style = typeScale.label.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
                         color = appColors.primary
-                    )
-                }
-            }
-        )
-    }
-
-    if (showPermissionRationale) {
-        AlertDialog(
-            onDismissRequest = onDismissPermissionRationale,
-            containerColor = appColors.surface,
-            titleContentColor = appColors.textPrimary,
-            textContentColor = appColors.textSecondary,
-            title = {
-                Text(
-                    text = strings.updatePermissionTitle,
-                    style = typeScale.section,
-                    color = appColors.textPrimary
-                )
-            },
-            text = {
-                Text(
-                    text = strings.updatePermissionMessage,
-                    style = typeScale.body,
-                    color = appColors.textSecondary
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = onConfirmPermissionSettings,
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    shape = RoundedCornerShape(Radii.control),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = appColors.primary,
-                        contentColor = appColors.surface
-                    )
-                ) {
-                    Text(
-                        text = strings.updateOpenSettingsButton,
-                        style = typeScale.label.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = onDismissPermissionRationale,
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                ) {
-                    Text(
-                        text = strings.updateCancelButton,
-                        style = typeScale.label.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
-                        color = appColors.textSecondary
                     )
                 }
             }

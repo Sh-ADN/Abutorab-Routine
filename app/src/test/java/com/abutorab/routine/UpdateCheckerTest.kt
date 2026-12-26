@@ -7,7 +7,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class UpdateCheckerTest {
 
@@ -126,28 +125,6 @@ class UpdateCheckerTest {
         assertFalse(UpdateChecker.isUpdateAvailable(remoteVersionCode = 1001L, installedVersionCode = 1001L))
         assertFalse(UpdateChecker.isUpdateAvailable(remoteVersionCode = 1000L, installedVersionCode = 1001L))
         assertFalse(UpdateChecker.isUpdateAvailable(remoteVersionCode = 0L, installedVersionCode = 0L))
-    }
-
-    @Test
-    fun sha256VerificationMatchesBytesAndFilesAndRejectsMismatches() {
-        val payload = "Abutorab routine apk bytes".toByteArray(Charsets.UTF_8)
-        val expectedHex = UpdateChecker.computeSha256Hex(payload)
-        assertEquals(64, expectedHex.length)
-
-        assertTrue(UpdateChecker.verifySha256Bytes(payload, expectedHex))
-        assertTrue(UpdateChecker.verifySha256Bytes(payload, expectedHex.uppercase()))
-        assertTrue(UpdateChecker.verifySha256Bytes(payload, null))
-        assertFalse(UpdateChecker.verifySha256Bytes(payload, "0".repeat(64)))
-
-        val tempFile = File.createTempFile("update-sha-test", ".apk")
-        try {
-            tempFile.writeBytes(payload)
-            assertTrue(UpdateChecker.verifyFileSha256(tempFile, expectedHex))
-            assertFalse(UpdateChecker.verifyFileSha256(tempFile, "f".repeat(64)))
-        } finally {
-            tempFile.delete()
-        }
-        assertFalse(UpdateChecker.verifyFileSha256(tempFile, expectedHex))
     }
 
     @Test
