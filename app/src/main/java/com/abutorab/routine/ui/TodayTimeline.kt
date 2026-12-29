@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,18 +45,26 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abutorab.routine.data.RoutineEntry
+import com.abutorab.routine.ui.theme.AppTypeScale
 import com.abutorab.routine.ui.theme.LocalAppColors
 import com.abutorab.routine.ui.theme.Radii
 import com.abutorab.routine.ui.theme.Spacing
@@ -73,7 +82,8 @@ enum class TimelineSlotStatus { NONE, DONE, NOW, NEXT, UPCOMING }
 
 data class TimelineLesson(
     val className: String,
-    val subject: String
+    val subject: String,
+    val teacherCodes: List<String> = emptyList()
 )
 
 data class TimelineItem(
@@ -149,6 +159,93 @@ fun buildDayTimeline(
         }
     }
 
+    return applyTimelineStatuses(rawItems, nowMinutes)
+}
+
+fun buildClassDayTimeline(
+    entries: List<RoutineEntry>,
+    className: String,
+    day: Int,
+    nowMinutes: Int?
+): List<TimelineItem> {
+    if (day !in 2..6) return emptyList()
+
+    val rawItems = periodsConfig.map { p ->
+        val range = p.time.split("-")
+        val startStr = range[0]
+        val endStr = range[1]
+        val startMin = parseToMinutesHelper(startStr)
+        val endMin = parseToMinutesHelper(endStr)
+
+        if (p.num == -1) {
+            TimelineItem(
+                periodNum = -1,
+                periodName = p.name,
+                startTime = startStr,
+                endTime = endStr,
+                startMinutes = startMin,
+                endMinutes = endMin,
+                slotType = TimelineSlotType.BREAK,
+                lessons = emptyList(),
+                status = TimelineSlotStatus.NONE,
+                remainingMinutes = null
+            )
+        } else {
+            val matching = entries.filter {
+                it.day == day && it.period == p.num && lessonAppliesToClass(it.className, className)
+            }
+            if (matching.isEmpty()) {
+                TimelineItem(
+                    periodNum = p.num,
+                    periodName = p.name,
+                    startTime = startStr,
+                    endTime = endStr,
+                    startMinutes = startMin,
+                    endMinutes = endMin,
+                    slotType = TimelineSlotType.FREE,
+                    lessons = emptyList(),
+                    status = TimelineSlotStatus.NONE,
+                    remainingMinutes = null
+                )
+            } else {
+                val mergedLessons = matching
+                    .groupBy { it.subject.trim().lowercase() }
+                    .values
+                    .map { group ->
+                        val subjectName = group.first().subject.trim()
+                        val teachers = group
+                            .map { it.teacher.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                        TimelineLesson(
+                            className = className,
+                            subject = subjectName,
+                            teacherCodes = teachers
+                        )
+                    }
+                TimelineItem(
+                    periodNum = p.num,
+                    periodName = p.name,
+                    startTime = startStr,
+                    endTime = endStr,
+                    startMinutes = startMin,
+                    endMinutes = endMin,
+                    slotType = TimelineSlotType.LESSON,
+                    lessons = mergedLessons,
+                    status = TimelineSlotStatus.NONE,
+                    remainingMinutes = null
+                )
+            }
+        }
+    }
+
+    return applyTimelineStatuses(rawItems, nowMinutes)
+}
+
+private fun applyTimelineStatuses(
+    rawItems: List<TimelineItem>,
+    nowMinutes: Int?
+): List<TimelineItem> {
     if (nowMinutes == null) {
         return rawItems
     }
@@ -221,31 +318,79 @@ private fun Modifier.dashedBorder(
     )
 }
 
+private val SUBTAB_TEXT_SIZE = 13.sp
+private val SUBTAB_SEGMENT_HORIZONTAL_PADDING = 10.dp
+private val SUBTAB_OUTER_BORDER = 1.dp
+
+@Composable
+fun measureTeacherSubTabWidth(
+    typeScale: AppTypeScale,
+    strings: AppStrings
+): Dp {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = remember(typeScale) {
+        typeScale.tableMain.copy(
+            fontSize = SUBTAB_TEXT_SIZE,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+    return remember(textMeasurer, density, style, strings.subtabDayWise, strings.subtabWeekWise) {
+        val dayWidthPx = textMeasurer.measure(
+            text = strings.subtabDayWise,
+            style = style,
+            maxLines = 1,
+            softWrap = false
+        ).size.width
+        val weekWidthPx = textMeasurer.measure(
+            text = strings.subtabWeekWise,
+            style = style,
+            maxLines = 1,
+            softWrap = false
+        ).size.width
+        val maxTextDp = with(density) { maxOf(dayWidthPx, weekWidthPx).toDp() }
+        val segmentDp = (maxTextDp + SUBTAB_SEGMENT_HORIZONTAL_PADDING * 2).coerceAtLeast(48.dp)
+        // Include 1dp outer border on each side and 2dp safety margin against subpixel rounding
+        segmentDp * 2 + SUBTAB_OUTER_BORDER * 2 + 2.dp
+    }
+}
+
 @Composable
 fun TeacherSubTabBar(
     selectedSubTab: TeacherSubTab,
     onSubTabSelected: (TeacherSubTab) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fixedWidth: Dp? = null,
+    minHeight: Dp = 48.dp
 ) {
     val language = LocalLanguage.current
     val strings = appStrings(language)
     val appColors = LocalAppColors.current
     val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
     val reduceMotion = rememberReduceMotion()
+    val density = LocalDensity.current
 
     val tabs = listOf(
-        TeacherSubTab.TODAY to strings.subtabToday,
-        TeacherSubTab.WEEK to strings.subtabWeek
+        TeacherSubTab.TODAY to strings.subtabDayWise,
+        TeacherSubTab.WEEK to strings.subtabWeekWise
     )
     val selectedIndex = if (selectedSubTab == TeacherSubTab.TODAY) 0 else 1
+    var rowHeightPx by remember { mutableStateOf(0) }
+    val indicatorHeight = with(density) { rowHeightPx.toDp() }.coerceAtLeast(minHeight)
+
+    val widthModifier = if (fixedWidth != null) {
+        Modifier.width(fixedWidth)
+    } else {
+        Modifier.fillMaxWidth()
+    }
 
     BoxWithConstraints(
         modifier = modifier
-            .fillMaxWidth()
-            .height(48.dp)
+            .then(widthModifier)
+            .heightIn(min = minHeight)
             .clip(RoundedCornerShape(Radii.control))
             .background(appColors.surface)
-            .border(BorderStroke(1.dp, appColors.border), RoundedCornerShape(Radii.control))
+            .border(BorderStroke(SUBTAB_OUTER_BORDER, appColors.border), RoundedCornerShape(Radii.control))
     ) {
         val segmentWidth = maxWidth / 2
 
@@ -259,7 +404,7 @@ fun TeacherSubTabBar(
             modifier = Modifier
                 .offset(x = indicatorOffset)
                 .width(segmentWidth)
-                .fillMaxHeight()
+                .height(indicatorHeight)
                 .padding(3.dp)
                 .clip(RoundedCornerShape(Radii.control - 2.dp))
                 .background(appColors.primary)
@@ -268,8 +413,10 @@ fun TeacherSubTabBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
-                .selectableGroup()
+                .heightIn(min = minHeight)
+                .onSizeChanged { rowHeightPx = it.height }
+                .selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { (tab, title) ->
                 val isSelected = tab == selectedSubTab
@@ -281,22 +428,26 @@ fun TeacherSubTabBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight()
+                        .heightIn(min = minHeight)
                         .selectable(
                             selected = isSelected,
                             role = Role.Tab,
                             onClick = { onSubTabSelected(tab) }
-                        ),
+                        )
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = title,
                         style = typeScale.tableMain.copy(
-                            fontSize = 14.sp,
+                            fontSize = SUBTAB_TEXT_SIZE,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                         ),
                         color = textColor,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        maxLines = if (fixedWidth != null) 1 else Int.MAX_VALUE,
+                        softWrap = fixedWidth == null,
+                        overflow = TextOverflow.Clip
                     )
                 }
             }
@@ -309,7 +460,8 @@ fun DayStrip(
     selectedDay: Int,
     onDaySelected: (Int) -> Unit,
     countsByDay: Map<Int, Int>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showCounts: Boolean = true
 ) {
     val language = LocalLanguage.current
     val strings = appStrings(language)
@@ -338,7 +490,11 @@ fun DayStrip(
                 label = "dayChipBg"
             )
 
-            val dayDescription = "${displayDay(dayVal, language)}: ${strings.classesCount(count)}"
+            val dayDescription = if (showCounts) {
+                "${displayDay(dayVal, language)}: ${strings.classesCount(count)}"
+            } else {
+                displayDay(dayVal, language)
+            }
 
             Surface(
                 modifier = Modifier
@@ -373,16 +529,18 @@ fun DayStrip(
                         color = if (isSelected) appColors.primary else appColors.textPrimary,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = formatNumber(count, language),
-                        style = typeScale.label.copy(
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                        ),
-                        color = if (isSelected) appColors.primary else appColors.textSecondary,
-                        textAlign = TextAlign.Center
-                    )
+                    if (showCounts) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = formatNumber(count, language),
+                            style = typeScale.label.copy(
+                                fontSize = 12.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            ),
+                            color = if (isSelected) appColors.primary else appColors.textSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }
@@ -393,7 +551,8 @@ fun DayStrip(
 fun TodayTimelineView(
     relevantEntries: List<RoutineEntry>,
     teacher: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isClassMode: Boolean = false
 ) {
     val language = LocalLanguage.current
     val strings = appStrings(language)
@@ -425,15 +584,20 @@ fun TodayTimelineView(
     val isToday = SchoolClock.dayNumber(currentTime) == selectedDay
     val nowMinutes = if (isToday) SchoolClock.minutesSinceMidnight(currentTime) else null
 
-    val timelineItems = remember(relevantEntries, teacher, selectedDay, nowMinutes) {
-        buildDayTimeline(relevantEntries, teacher, selectedDay, nowMinutes)
+    val timelineItems = remember(relevantEntries, teacher, selectedDay, nowMinutes, isClassMode) {
+        if (isClassMode) {
+            buildClassDayTimeline(relevantEntries, teacher, selectedDay, nowMinutes)
+        } else {
+            buildDayTimeline(relevantEntries, teacher, selectedDay, nowMinutes)
+        }
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
         DayStrip(
             selectedDay = selectedDay,
             onDaySelected = { selectedDay = it },
-            countsByDay = countsByDay
+            countsByDay = countsByDay,
+            showCounts = !isClassMode
         )
 
         Spacer(modifier = Modifier.height(Spacing.sm))
@@ -462,7 +626,11 @@ fun TodayTimelineView(
                     )
                 }
             }
-            val captionText = "${displayDay(selectedDay, language)}, ${formatTimelineDate(dayCal, language)} · ${strings.classesCount(dayCount)}"
+            val captionText = if (isClassMode) {
+                "${displayDay(selectedDay, language)}, ${formatTimelineDate(dayCal, language)}"
+            } else {
+                "${displayDay(selectedDay, language)}, ${formatTimelineDate(dayCal, language)} · ${strings.classesCount(dayCount)}"
+            }
             Text(
                 text = captionText,
                 style = typeScale.label.copy(fontWeight = FontWeight.Medium),
@@ -480,7 +648,8 @@ fun TodayTimelineView(
                 TimelineRowItem(
                     item = item,
                     language = language,
-                    strings = strings
+                    strings = strings,
+                    isClassMode = isClassMode
                 )
             }
         }
@@ -491,18 +660,28 @@ fun TodayTimelineView(
 private fun TimelineRowItem(
     item: TimelineItem,
     language: Language,
-    strings: AppStrings
+    strings: AppStrings,
+    isClassMode: Boolean = false
 ) {
     val appColors = LocalAppColors.current
     val typeScale = remember(language) { appTypeScale(isBengali = language == Language.BN) }
 
-    val rowSemantics = remember(item, language, strings) {
+    val rowSemantics = remember(item, language, strings, isClassMode) {
         val periodText = if (item.periodNum == -1) strings.tableBreakHeader else displayPeriodName(item.periodNum, language)
         val timeText = "${displayPeriodTime(item.startTime, language)} - ${displayPeriodTime(item.endTime, language)}"
         when (item.slotType) {
             TimelineSlotType.LESSON -> {
                 val lessonContent = item.lessons.joinToString(", ") {
-                    "${displayClass(it.className, language)} ${displaySubject(it.subject, language)}"
+                    if (isClassMode) {
+                        val subjectText = displaySubject(it.subject, language)
+                        if (it.teacherCodes.isNotEmpty()) {
+                            "$subjectText, ${it.teacherCodes.joinToString("/")}"
+                        } else {
+                            subjectText
+                        }
+                    } else {
+                        "${displayClass(it.className, language)} ${displaySubject(it.subject, language)}"
+                    }
                 }
                 val stateText = when (item.status) {
                     TimelineSlotStatus.NOW -> ", ${item.remainingMinutes?.let { strings.timelineStateNow(it) } ?: ""}"
@@ -612,20 +791,38 @@ private fun TimelineRowItem(
                         TimelineSlotType.LESSON -> {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 item.lessons.forEach { lesson ->
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                                    ) {
+                                    if (isClassMode) {
+                                        val subjectText = displaySubject(lesson.subject, language)
+                                        val line = buildAnnotatedString {
+                                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                                                append(subjectText)
+                                            }
+                                            if (lesson.teacherCodes.isNotEmpty()) {
+                                                append(" · ")
+                                                append(lesson.teacherCodes.joinToString("/"))
+                                            }
+                                        }
                                         Text(
-                                            text = displayClass(lesson.className, language),
-                                            style = typeScale.tableMain.copy(fontWeight = FontWeight.SemiBold),
-                                            color = titleColor
-                                        )
-                                        Text(
-                                            text = displaySubject(lesson.subject, language),
+                                            text = line,
                                             style = typeScale.tableMain,
                                             color = titleColor
                                         )
+                                    } else {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                                        ) {
+                                            Text(
+                                                text = displayClass(lesson.className, language),
+                                                style = typeScale.tableMain.copy(fontWeight = FontWeight.SemiBold),
+                                                color = titleColor
+                                            )
+                                            Text(
+                                                text = displaySubject(lesson.subject, language),
+                                                style = typeScale.tableMain,
+                                                color = titleColor
+                                            )
+                                        }
                                     }
                                 }
                             }

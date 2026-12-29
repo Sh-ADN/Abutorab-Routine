@@ -81,8 +81,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -162,7 +164,8 @@ fun RoutineApp(
         }
     }
 
-    var teacherSubTab by remember(searchMode) { mutableStateOf(TeacherSubTab.WEEK) }
+    var teacherSubTab by remember { mutableStateOf(TeacherSubTab.WEEK) }
+    var classSubTab by remember { mutableStateOf(TeacherSubTab.WEEK) }
     var handledTodayTrigger by remember { mutableIntStateOf(0) }
     LaunchedEffect(openTodayTrigger, searchMode) {
         if (openTodayTrigger > handledTodayTrigger && searchMode == SearchMode.BY_TEACHER) {
@@ -685,19 +688,11 @@ fun RoutineApp(
                     } else {
                     val options = if (searchMode == SearchMode.BY_CLASS) viewModel.classes else viewModel.teachers
                     val fieldLabel = if (searchMode == SearchMode.BY_TEACHER) strings.teacherFieldLabel else strings.classFieldLabel
+                    val density = LocalDensity.current
+                    var pickerHeightPx by remember { mutableIntStateOf(0) }
+                    val pickerHeightDp = with(density) { pickerHeightPx.toDp() }.coerceAtLeast(48.dp)
 
-                    Column(
-                        horizontalAlignment = Alignment.Start,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = fieldLabel,
-                            style = typeScale.label,
-                            color = appColors.textSecondary,
-                            textAlign = TextAlign.Start,
-                            modifier = Modifier.padding(bottom = Spacing.xs)
-                        )
-
+                    val renderPicker: @Composable (Modifier) -> Unit = { pickerModifier ->
                         var expanded by remember { mutableStateOf(false) }
                         val fieldInteractionSource = remember { MutableInteractionSource() }
                         val isFieldFocused by fieldInteractionSource.collectIsFocusedAsState()
@@ -711,13 +706,14 @@ fun RoutineApp(
                         ExposedDropdownMenuBox(
                             expanded = expanded,
                             onExpandedChange = { expanded = !expanded },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = pickerModifier
                         ) {
                             Surface(
                                 modifier = Modifier
                                     .menuAnchor()
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
+                                    .onSizeChanged { pickerHeightPx = it.height }
                                     .focusable(interactionSource = fieldInteractionSource)
                                     .semantics(mergeDescendants = true) {
                                         role = Role.DropdownList
@@ -786,16 +782,76 @@ fun RoutineApp(
                         }
                     }
 
+                    if (searchMode == SearchMode.BY_TEACHER || searchMode == SearchMode.BY_CLASS) {
+                        val activeSubTab = if (searchMode == SearchMode.BY_CLASS) classSubTab else teacherSubTab
+                        val onActiveSubTabSelected: (TeacherSubTab) -> Unit = { newTab ->
+                            if (searchMode == SearchMode.BY_CLASS) {
+                                classSubTab = newTab
+                            } else {
+                                teacherSubTab = newTab
+                            }
+                        }
+                        val switchNaturalWidth = measureTeacherSubTabWidth(
+                            typeScale = typeScale,
+                            strings = strings
+                        )
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val showSwitchInline = (maxWidth - switchNaturalWidth - Spacing.sm) >= 140.dp
+                            Column(
+                                horizontalAlignment = Alignment.Start,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = fieldLabel,
+                                    style = typeScale.label,
+                                    color = appColors.textSecondary,
+                                    textAlign = TextAlign.Start,
+                                    modifier = Modifier.padding(bottom = Spacing.xs)
+                                )
+
+                                if (showSwitchInline) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Bottom
+                                    ) {
+                                        renderPicker(Modifier.weight(1f))
+                                        Spacer(modifier = Modifier.width(Spacing.sm))
+                                        TeacherSubTabBar(
+                                            selectedSubTab = activeSubTab,
+                                            onSubTabSelected = onActiveSubTabSelected,
+                                            fixedWidth = switchNaturalWidth,
+                                            minHeight = pickerHeightDp,
+                                            modifier = Modifier.height(pickerHeightDp)
+                                        )
+                                    }
+                                } else {
+                                    renderPicker(Modifier.fillMaxWidth())
+                                    Spacer(modifier = Modifier.height(Spacing.sm))
+                                    TeacherSubTabBar(
+                                        selectedSubTab = activeSubTab,
+                                        onSubTabSelected = onActiveSubTabSelected
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.Start,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = fieldLabel,
+                                style = typeScale.label,
+                                color = appColors.textSecondary,
+                                textAlign = TextAlign.Start,
+                                modifier = Modifier.padding(bottom = Spacing.xs)
+                            )
+                            renderPicker(Modifier.fillMaxWidth())
+                        }
+                    }
+
                     val currentQuery = selectedQuery
                     val isQuerySelected = currentQuery != null
-
-                    if (searchMode == SearchMode.BY_TEACHER && isQuerySelected) {
-                        Spacer(modifier = Modifier.height(Spacing.md))
-                        TeacherSubTabBar(
-                            selectedSubTab = teacherSubTab,
-                            onSubTabSelected = { teacherSubTab = it }
-                        )
-                    }
 
                     AnimatedContent(
                         targetState = isQuerySelected,
@@ -973,6 +1029,13 @@ fun RoutineApp(
                                         )
                                         Spacer(modifier = Modifier.height(Spacing.lg))
                                         TeacherStatistics(entries = relevantEntries)
+                                    } else if (searchMode == SearchMode.BY_CLASS && classSubTab == TeacherSubTab.TODAY) {
+                                        TodayTimelineView(
+                                            relevantEntries = relevantEntries,
+                                            teacher = currentQuery,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            isClassMode = true
+                                        )
                                     } else {
                                         RoutineTableWrapper(
                                             entries = relevantEntries,
